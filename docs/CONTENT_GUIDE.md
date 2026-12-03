@@ -1,6 +1,6 @@
 # Writing Cruxle content
 
-All content is authored as Python data in `content/` and compiled by `npm run content:build` (`scripts/build_bank.py`) into `src/content/bank.json`. Run the build after every change; CI fails if `bank.json` is stale (`npm run content:check`).
+All content is authored as Python data in `content/` and compiled by `npm run content:build` (`scripts/build_bank.py`) into `src/content/bank.json` (practice content, shipped to the browser) and `src/server/heldout.json` (baseline/final forms, server only). Run the build after every change; CI fails if either file is stale (`npm run content:check`).
 
 ## Problems (`content/problems/<pattern>.py`)
 

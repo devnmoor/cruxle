@@ -10,6 +10,15 @@ import { patternById, type PatternId, type Problem } from "@/lib/bank";
 import { coachHint } from "@/lib/coach/client";
 import type { TestOutcome } from "@/lib/engine/diagnosis";
 import { getRunner, type LoadError, type RunReport, type TestResult } from "@/lib/runner";
+
+/** Practice problems carry hints and a solution; server-graded test problems don't. */
+export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "statement" | "fn" | "params" | "starter"> &
+  Partial<Pick<Problem, "pattern" | "hints" | "solution">> & {
+    tests: Pick<Problem["tests"][number], "id" | "cat" | "visible" | "args" | "gen" | "size" | "expected" | "digest">[];
+  };
+
+/** Asks the server which "ran" results passed. */
+export type RemoteCheck = (problemId: string, results: TestResult[]) => Promise<Record<number, boolean> | { error: string }>;
 import { CodeEditor } from "./CodeEditor";
 import { PatternPicker } from "./PatternPicker";
 import { clock, Pre, RichText } from "./ui";
@@ -30,6 +39,7 @@ export interface WorkspaceResult {
   codeChanged: boolean;
   ms: number;
   resultsSummary: string;
+  digests: { id: number; digest?: string }[]; // output hashes from the last full run (server grading)
 }
 
 const RUNG_NAMES = ["A question", "The key observation", "The pattern", "Pseudocode"];
@@ -57,14 +67,16 @@ export function ProblemWorkspace({
   onFinish,
   remainingMs,
   forceFinish = false,
+  remoteCheck,
 }: {
-  problem: Problem;
+  problem: WorkspaceProblem;
   mode: "practice" | "locked";
   timerOn?: boolean;
   onFinish: (r: WorkspaceResult) => void;
   remainingMs?: number;
   /** Set when the test clock runs out: finishes with whatever the last run showed. */
   forceFinish?: boolean;
+  remoteCheck?: RemoteCheck;
 }) {
   const locked = mode === "locked";
   const [phase, setPhase] = useState<"plan" | "code" | "solved">(locked ? "code" : "plan");
@@ -83,6 +95,8 @@ export function ProblemWorkspace({
   const [pasteBlocked, setPasteBlocked] = useState(false);
   const [bootStatus, setBootStatus] = useState<string>("idle");
   const [showSolution, setShowSolution] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [digests, setDigests] = useState<{ id: number; digest?: string }[]>([]);
   const started = useRef(Date.now());
   const [now, setNow] = useState(Date.now());
 
@@ -131,8 +145,21 @@ export function ProblemWorkspace({
     const tests = kind === "run" && !locked ? visibleTests : problem.tests;
     setRunning({ done: 0, total: tests.length, kind });
     setLastKind(kind);
-    const r = await getRunner().run(problem, code, tests, (done, total) => setRunning({ done, total, kind }));
+    let r = await getRunner().run(problem, code, tests, (done, total) => setRunning({ done, total, kind }));
+    if (remoteCheck && !r.loadError && r.results.some((x) => x.status === "ran")) {
+      const verdict = await remoteCheck(problem.id, r.results);
+      if ("error" in verdict) {
+        setCheckError(verdict.error as string);
+      } else {
+        setCheckError(null);
+        const results = r.results.map((x) => (x.status === "ran" ? { ...x, status: verdict[x.id] ? ("passed" as const) : ("wrong" as const) } : x));
+        r = { ...r, results, allPassed: results.every((x) => x.status === "passed") };
+      }
+    }
     setRunning(null);
+    if (kind === "submit" && !r.loadError) {
+      setDigests(r.results.map((x) => ({ id: x.id, digest: x.digest })));
+    }
     setReport(r);
     setStats((s) => ({
       runs: s.runs + (kind === "run" ? 1 : 0),
@@ -161,6 +188,7 @@ export function ProblemWorkspace({
       codeChanged: code.replace(/\s+/g, "") !== problem.starter.replace(/\s+/g, "") && !/^\s*def[^\n]*\n\s*(#[^\n]*\n\s*)?pass\s*$/.test(code),
       ms: Date.now() - started.current,
       resultsSummary: summarize(report),
+      digests,
     };
   }
 
@@ -260,7 +288,7 @@ export function ProblemWorkspace({
           <div className="space-y-3">
             <h3 className="font-bold">Stuck? Take the smallest nudge</h3>
             <ol className="space-y-2">
-              {problem.hints.map((h, i) => {
+              {(problem.hints ?? []).map((h, i) => {
                 const open = i < hintsUsed;
                 return (
                   <li key={i} className={`rounded-md border ${open ? "border-rule bg-white" : "border-dashed border-rule"} px-3 py-2`}>
@@ -342,6 +370,7 @@ export function ProblemWorkspace({
         </div>
 
         {report?.loadError && <LoadErrorBox err={report.loadError} />}
+        {checkError && <p className="rounded-md bg-wrong-wash px-3 py-2.5 text-[0.95rem]">{checkError}</p>}
         {report && !report.loadError && (
           <div className="space-y-2">
             <p className={`font-bold ${report.allPassed ? "text-right" : "text-ink"}`}>

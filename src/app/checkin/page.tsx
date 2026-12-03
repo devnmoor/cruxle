@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AssessmentRunner, type AssessmentOutcome } from "@/components/AssessmentRunner";
+import { AssessmentRunner, type AssessmentRaw } from "@/components/AssessmentRunner";
 import { AppHeader } from "@/components/ui";
-import { familyMembers, practiceProblems, practiceSpot } from "@/lib/bank";
+import { familyMembers, practiceProblems, practiceSpot, problemById, spotById } from "@/lib/bank";
 import { maybeAdjustBaseline } from "@/lib/engine/guarantee";
 import { pSolve } from "@/lib/engine/planner";
 import { dateKey, seededShuffle } from "@/lib/engine/rng";
@@ -39,14 +39,26 @@ export default function CheckinPage() {
 
   if (!plan) return <AppHeader />;
 
-  function complete(o: AssessmentOutcome) {
+  function complete(raw: AssessmentRaw) {
     const today = dateKey();
+    const o = {
+      spotRaw: raw.spot,
+      spot: plan!.spot.map((id) => {
+        const a = raw.spot.find((x) => x.itemId === id);
+        return { patternCorrect: !!a && a.chosen === spotById[id].pattern, clueCorrect: !!a && a.chosen === spotById[id].pattern && a.clueCorrect };
+      }),
+      problems: plan!.problems.map((id) => {
+        const w = raw.workspaces.find((x) => x.id === id)?.result;
+        return { id, solved: !!w?.solved, passed: w?.testsPassed ?? 0, total: w?.testsTotal || problemById[id].tests.length };
+      }),
+      workspaces: raw.workspaces,
+    };
     const score = unseenProblemScore(o.problems, o.spot);
     const now = new Date();
     let adjusted = false;
     updateLearner((s) => {
       let next = s;
-      for (const r of o.spotRaw) next = applySpotAnswer(next, { ...r, at: now.toISOString(), context: "checkin", timerOn: true });
+      for (const r of o.spotRaw) next = applySpotAnswer(next, { ...r, pattern: spotById[r.itemId].pattern, at: now.toISOString(), context: "checkin", timerOn: true });
       for (const w of o.workspaces) {
         const p = practiceProblems.find((x) => x.id === w.id)!;
         next = applyAttempt(
@@ -80,9 +92,9 @@ export default function CheckinPage() {
         {!result ? (
           <AssessmentRunner
             title="Weekly check-in"
-            minutes={15}
-            spotIds={plan.spot}
-            problemIds={plan.problems}
+            content={{ minutes: 15, spot: plan.spot.map((id) => spotById[id]), problems: plan.problems.map((id) => problemById[id]) }}
+            minutesHint={15}
+            counts={{ spot: plan.spot.length, problems: plan.problems.length }}
             onComplete={complete}
             intro={<p>Everything here is new to you. This is how Cruxle tells real improvement apart from feeling busy.</p>}
           />

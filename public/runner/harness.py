@@ -7,7 +7,8 @@ limit per test (it terminates the worker if a test runs too long, which is how
 
 Outputs are compared the same way the content build computed them:
 canonical JSON (tuples become lists, keys sorted). Large and hidden tests only
-carry a sha256 digest of the expected output.
+carry a sha256 digest of the expected output. Baseline/final tests carry no
+answer at all: the harness returns the output's digest and the server grades it.
 """
 import hashlib
 import io
@@ -100,10 +101,16 @@ def run_test(test_json):
         result.update({"status": "wrong", "got": repr(out)[:300],
                        "message": "Return a number, string, bool, list or dict (not a set or custom object)."})
         return json.dumps(result)
+    digest = hashlib.sha256(got.encode()).hexdigest()
     if "expected" in t:
         passed = got == _canonical(t["expected"])
+    elif "digest" in t:
+        passed = digest == t["digest"]
     else:
-        passed = hashlib.sha256(got.encode()).hexdigest() == t["digest"]
+        # Server-graded test (baseline/final): the browser never sees the answer.
+        # Report the output's hash; the server decides pass/fail.
+        result.update({"status": "ran", "digest": digest})
+        return json.dumps(result)
     result["status"] = "passed" if passed else "wrong"
     if not passed:
         result["got"] = got[:300]

@@ -78,3 +78,20 @@ export function dailyStats(results: Record<string, { answers: DailyAnswer[] }>, 
   if (prev && daysBetween(prev, today) <= 1) streak = run;
   return { played: days.length, streak, maxStreak, perfect, distribution };
 }
+
+/**
+ * Compact, URL-safe result code for share links, e.g. "42-GGYBG-98":
+ * puzzle number, one letter per tile (G right + clue, Y right approach, B missed), seconds.
+ * Link previews render it as an image of the grid.
+ */
+export function resultCode(number: number, answers: DailyAnswer[], ms: number): string {
+  const tiles = answers.map((a) => (a.chosen !== a.pattern ? "B" : a.clueCorrect ? "G" : "Y")).join("");
+  return `${number}-${tiles}-${Math.max(0, Math.round(ms / 1000))}`;
+}
+
+export function parseResultCode(code: unknown): { number: number; tiles: ("G" | "Y" | "B")[]; seconds: number } | null {
+  if (typeof code !== "string") return null;
+  const m = /^(\d{1,5})-([GYB]{1,5})-(\d{1,5})$/.exec(code);
+  if (!m) return null;
+  return { number: Number(m[1]), tiles: m[2].split("") as ("G" | "Y" | "B")[], seconds: Number(m[3]) };
+}

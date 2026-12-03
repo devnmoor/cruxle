@@ -14,7 +14,9 @@ export const metadata: Metadata = {
     title: "Cruxle",
     description: "Every coding problem has one detail that gives it away. Train yourself to find it.",
     type: "website",
+    images: [{ url: "/api/og", width: 1200, height: 630 }],
   },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#f3f5f7", width: "device-width", initialScale: 1 };

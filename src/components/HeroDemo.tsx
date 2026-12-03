@@ -13,7 +13,7 @@ export function HeroDemo() {
     return (
       <div className="space-y-4">
         <p className="text-xl font-bold leading-snug">
-          {result.chosen === result.pattern
+          {result.chosen === item.pattern
             ? "You saw past the obvious answer. Most of interview prep is learning to do that on purpose."
             : "It looks like a sliding window, and that's the trap. Noticing the one detail that rules it out is the whole skill."}
         </p>

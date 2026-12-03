@@ -7,6 +7,9 @@ Browser                                                     Server (Next.js on V
 │   /  /daily  /today  /session  /start                │──▶│ /api/coach/debrief   grade insight   │
 │   /checkin  /final  /progress  /guarantee            │   │ /api/coach/diagnose  label mistake   │
 │                                                      │   │   Anthropic API (optional) + guards  │
+│                                                      │   │ /api/assessment/{start,check,grade}  │
+│                                                      │   │   held-out tests, HMAC-signed        │
+│                                                      │   │ /api/og  Daily Crux share images     │
 │ Engine (pure TypeScript, unit-tested)                │   └──────────────────────────────────────┘
 │   bkt · diagnosis · planner · scheduler (ts-fsrs)    │
 │   scoring · guarantee · daily · insights · activity  │
@@ -36,6 +39,17 @@ Browser                                                     Server (Next.js on V
 
 **Expected outputs** for large and held-out tests are stored only as the SHA-256 of their canonical JSON. The harness hashes the learner's output the same way. `tests/harness.test.ts` runs every reference solution through the real harness in Pyodide, so any drift between the build (CPython) and the browser (Pyodide) fails CI.
 
+## Baseline and final tests (`src/server/assessment.ts`)
+
+The content build writes held-out content to `src/server/heldout.json`, which only server code imports; the client bank (`src/content/bank.json`) holds practice content only. A test-suite check and a grep of `.next/static` confirm no held-out title or id reaches the browser.
+
+1. `POST /api/assessment/start {form}` returns a signed, expiring session token (HMAC-SHA256 with `CRUXLE_SIGNING_SECRET`; test minutes + 5 minutes of grace) and the problems and read-and-plan items **without answers**: no expected outputs or digests, no patterns, no clues (phrases to tap are listed in statement order).
+2. The browser runs the learner's code in Pyodide. For tests with no answer attached, `harness.py` returns status `ran` plus the SHA-256 of the output's canonical JSON.
+3. `POST /api/assessment/check` compares those hashes with the expected ones and returns pass/fail per test, so the learner sees "5 of 7 passed" without the answers leaving the server.
+4. `POST /api/assessment/grade` grades the final answers and hashes (unanswered or unrun counts as wrong) and returns the result with a signed receipt (form, score, solved, start and grading times, date).
+
+Everything is stateless, so it runs on serverless hosts. Learner code still runs only in the browser; the server never executes untrusted code. Remaining gap: a determined cheater can solve problems outside the app (for example with AI) and type the answer. Proctoring is out of scope; the guarantee's terms and the week-1 baseline adjustment limit the incentive.
+
 ## The engine (`src/lib/engine/`)
 
 | Module | What it does |
@@ -56,7 +70,8 @@ Guardrails, in layers: the model never sees reference solutions (only the crux a
 
 ## Before a paid launch
 
-- **Server-side grading for the baseline and final.** Client grading can be tampered with, and held-out statements currently ship in `bank.json`. Serve held-out content only after a test starts, and grade on the server with the same harness (Pyodide in Node works; `tests/harness.test.ts` already does this).
-- **Accounts and sync.** Replace `src/lib/store.ts` with an API-backed store. Keep localStorage as an offline cache.
+- ~~Server-side grading for the baseline and final~~: done (see above).
+- **Accounts and sync.** Replace `src/lib/store.ts` with an API-backed store, keeping localStorage as an offline cache. Store baseline/final receipts server-side and verify them with `verifyReceipt` before honoring a guarantee claim.
+- **Set `CRUXLE_SIGNING_SECRET`** in the host's environment (production refuses to start tests without it).
 - **Shared rate limiting and abuse protection** for the coach routes.
 - **Analytics** for the funnel in [STRATEGY.md](STRATEGY.md).

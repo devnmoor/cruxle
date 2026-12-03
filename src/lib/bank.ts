@@ -72,16 +72,10 @@ export interface SpotItem {
   why: string;
 }
 
-export interface Form {
-  minutes: number;
-  problems: string[];
-  spot: string[];
-}
-
+/** Client bank: practice content only. Held-out tests live in src/server/heldout.json. */
 export interface Bank {
   version: string;
   patterns: Pattern[];
-  forms: Record<"A" | "B", Form>;
   problems: Problem[];
   spot: SpotItem[];
 }
