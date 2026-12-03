@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const user = [
     problemContext(problem),
     `Hints already shown to the learner: ${hintsUsed} of 4.`,
-    `Learner's declared approach: ${clip(body.declaredPattern, 40) || "none"}`,
+    `Approach the learner chose: ${clip(body.approach, 200) || "none"}`,
     `Learner's plan: ${clip(body.plan, 600) || "(none)"}`,
     `Learner's current code:\n${clip(body.code, 6000)}`,
     `Latest test results: ${clip(body.results, 800) || "(not run yet)"}`,

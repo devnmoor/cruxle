@@ -2,7 +2,7 @@
  * Spaced review with FSRS (the open-source scheduler built into Anki).
  * Instead of flashcards, Cruxle schedules:
  *   family:<family>   - a problem family you attempted; it returns as a *sibling*
- *   spot:<pattern>    - recognizing a pattern in Spot the pattern
+ *   reason:<pattern>  - picking a fitting approach in thinking paths
  * Short-term (minute-level) learning steps are off: Cruxle practices once a day.
  */
 import { createEmptyCard, fsrs, Rating, TypeConvert, type Card, type Grade } from "ts-fsrs";
@@ -53,8 +53,8 @@ export function gradeAttempt(solved: boolean, hintsUsed: number): Grade {
   return Rating.Good;
 }
 
-/** Grade for one pattern's spot items within a session. */
-export function gradeSpot(correct: number, total: number): Grade {
+/** Grade for one pattern's reasoning steps within a session. */
+export function gradeBlock(correct: number, total: number): Grade {
   if (total === 0) return Rating.Good;
   const acc = correct / total;
   if (acc === 1) return Rating.Good;

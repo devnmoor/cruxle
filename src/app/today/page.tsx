@@ -7,7 +7,52 @@ import { currentStreak, guaranteeStatus, GUARANTEE } from "@/lib/engine/guarante
 import { topMistakes } from "@/lib/engine/insights";
 import { daysBetween, dateKey } from "@/lib/engine/rng";
 import { readiness } from "@/lib/engine/scoring";
-import { useHydrated, useLearner } from "@/lib/store";
+import { updateLearner, useHydrated, useLearner } from "@/lib/store";
+
+/** One worked example of the four steps, shown until dismissed. */
+const WALK = [
+  { step: "Brute force", say: "Add up every run of days and count the ones that hit k.", why: "O(n²): correct, and the baseline you'll improve." },
+  { step: "Budget", say: "Up to 100,000 entries, so about O(n log n) or faster.", why: "The input limit tells you how fast you need to be." },
+  { step: "Bottleneck", say: "A run sums to k exactly when two running totals differ by k.", why: "The observation that removes the wasted work." },
+  { step: "Tool", say: "Prefix sums, with a hash map counting each running total.", why: "O(n). A sliding window looks right but breaks on negatives." },
+];
+
+function Walkthrough() {
+  return (
+    <section className="sheet-plain px-6 py-6" aria-labelledby="how-it-works">
+      <h2 id="how-it-works" className="text-xl font-extrabold tracking-tight">
+        How every Cruxle problem works
+      </h2>
+      <p className="mt-1 max-w-[64ch] text-ink-2">
+        You don't memorize solutions here. You practice the four steps that get you to one, on any topic. Here they are on a problem: count the runs of consecutive days in a
+        ledger that add up to exactly k.
+      </p>
+      <ol className="mt-4 grid gap-3 md:grid-cols-4">
+        {WALK.map((w, i) => (
+          <li key={w.step} className="border-l-[3px] border-cobalt pl-3">
+            <p className="text-sm font-bold text-cobalt">
+              {i + 1}. {w.step}
+            </p>
+            <p className="mt-0.5 font-semibold leading-snug">{w.say}</p>
+            <p className="mt-1 text-sm text-ink-2">{w.why}</p>
+          </li>
+        ))}
+      </ol>
+      <ul className="mt-4 list-disc space-y-1 pl-5 text-[0.95rem] text-ink-2">
+        <li>Wrong picks explain why they're wrong; try again. When several approaches work, you'll see all of them with their running times.</li>
+        <li>Tap any underlined term for a plain definition. The Toolbox has all of them.</li>
+        <li>The help fades: once a pattern is solid, you write your own plan first, then plan and code on your own.</li>
+      </ul>
+      <button
+        type="button"
+        className="btn btn-quiet mt-4"
+        onClick={() => updateLearner((s) => ({ ...s, profile: { ...s.profile, walkthroughDone: true } }))}
+      >
+        Got it
+      </button>
+    </section>
+  );
+}
 
 export default function TodayPage() {
   const hydrated = useHydrated();
@@ -28,6 +73,7 @@ export default function TodayPage() {
     <>
       <AppHeader right={<span>{streak > 0 ? `${streak}-day streak` : "No streak yet"}</span>} />
       <main className="mx-auto max-w-5xl space-y-8 px-5 pb-16 pt-8">
+        {!learner.profile.walkthroughDone && <Walkthrough />}
         {!learner.program.baseline && (
           <section className="rounded-lg bg-cobalt-wash px-5 py-5">
             <h2 className="text-xl font-bold">Start with your baseline</h2>
@@ -70,7 +116,7 @@ export default function TodayPage() {
             <span className="text-ink-2">{minutes} active min today</span>
           </div>
           <div className="my-5">
-            <SessionBar showNotes done={log?.sessionDone ? ["warmup", "spot", "problem", "debrief"] : []} />
+            <SessionBar showNotes done={log?.sessionDone ? ["warmup", "think", "problem", "debrief"] : []} />
           </div>
           {log?.sessionDone ? (
             <p className="text-ink-2">

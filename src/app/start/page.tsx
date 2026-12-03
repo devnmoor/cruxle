@@ -108,8 +108,8 @@ export default function StartPage() {
                 Coding: solved {learner.program.baseline.solved} of {learner.program.baseline.problems.length} brand-new problems.
               </li>
               <li>
-                Reading: picked the right approach for {learner.program.baseline.spotPatternCorrect} of {learner.program.baseline.spotTotal} problems, and the right clue for{" "}
-                {learner.program.baseline.spotClueCorrect}.
+                Planning: picked an approach that works for {learner.program.baseline.itemsToolCorrect} of {learner.program.baseline.itemsTotal} problems, and read the
+                running-time budget right for {learner.program.baseline.itemsBudgetCorrect}.
               </li>
             </ul>
             <p className="text-ink-2">

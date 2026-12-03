@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
   const user = [
     problemContext(problem),
-    `Declared approach: ${clip(body.declaredPattern, 40) || "none"}`,
+    `Approach the learner chose before coding: ${clip(body.approach, 200) || "none"}`,
     `Plan: ${clip(body.plan, 600) || "(none)"}`,
     `Code:\n${clip(body.code, 6000)}`,
     `Test summary: ${clip(body.results, 1200)}`,

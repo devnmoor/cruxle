@@ -1,50 +1,892 @@
 {
  "forms": {
   "A": {
+   "items": [
+    "ax-a1",
+    "ax-a2",
+    "ax-a3",
+    "ax-a4",
+    "ax-a5",
+    "ax-a6"
+   ],
    "minutes": 30,
    "problems": [
     "as-tp-gap",
     "as-bfs-lock",
     "as-bs-sensors"
-   ],
-   "spot": [
-    "as-sp-tp-1",
-    "as-sp-sw-1",
-    "as-sp-hm-1",
-    "as-sp-bs-1",
-    "as-sp-bfs-1",
-    "as-sp-heap-1",
-    "as-sp-iv-1",
-    "as-sp-dp-1",
-    "as-sp-tp-2",
-    "as-sp-hm-2",
-    "as-sp-bfs-2",
-    "as-sp-iv-2"
    ]
   },
   "B": {
+   "items": [
+    "ax-b1",
+    "ax-b2",
+    "ax-b3",
+    "ax-b4",
+    "ax-b5",
+    "ax-b6"
+   ],
    "minutes": 30,
    "problems": [
     "as-sw-repair",
     "as-iv-free",
     "as-dp-split"
-   ],
-   "spot": [
-    "as-sp-tp-3",
-    "as-sp-sw-2",
-    "as-sp-hm-3",
-    "as-sp-bs-2",
-    "as-sp-bfs-3",
-    "as-sp-heap-2",
-    "as-sp-iv-3",
-    "as-sp-dp-2",
-    "as-sp-sw-3",
-    "as-sp-bs-3",
-    "as-sp-heap-3",
-    "as-sp-dp-3"
    ]
   }
  },
+ "items": [
+  {
+   "id": "ax-a1",
+   "statement": "A sorted list holds up to 100,000 temperature readings. Decide whether two readings differ by exactly 7 degrees.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 temperatures. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 10 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Check every pair",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Binary search for each reading plus 7",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "A hash set of readings",
+       "verdict": "ok"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Two pointers moving in the same direction",
+       "verdict": "best"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-a2",
+   "statement": "A log of up to 200,000 page views lists the user for each view, in order. Find the longest stretch of consecutive views that involves at most 3 different users.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 200,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 40 billion steps at n = 200,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 3.5 million steps at n = 200,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 200,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 200,000 page views. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n log n), about 3.5 million steps",
+       "fb": "",
+       "ok": false,
+       "text": "Sort the views by user",
+       "verdict": "no"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 3.5 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Binary search on the length, checking every window of that length",
+       "verdict": "ok"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 200,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Sliding window with a count of each user inside it",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 40 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "From every start, extend until a 4th user appears",
+       "verdict": "slow"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-a3",
+   "statement": "A city map is a grid of up to 1,000 \u00d7 1,000 cells with walls. Find the fewest steps from home to school, moving up, down, left or right.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 1,000,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is trillions of steps at n = 1,000,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 20 million steps at n = 1,000,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 1 million steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 1,000,000 cells (a 1,000 \u00d7 1,000 grid). What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(2\u207f), trillions of steps",
+       "fb": "",
+       "ok": false,
+       "text": "DFS that tries every route",
+       "verdict": "slow"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 1 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "BFS from home",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 20 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Dijkstra's algorithm with a heap",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 1 million steps",
+       "fb": "",
+       "ok": false,
+       "text": "DP moving only right and down",
+       "verdict": "no"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-a4",
+   "statement": "Up to 100,000 meetings each have a start and an end time. How many rooms are needed so every meeting has one?",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 meetings. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 10 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Count overlapping meetings at every start",
+       "verdict": "slow"
+      },
+      {
+       "best": true,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Sort starts and ends, then sweep",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": false,
+       "text": "Merge overlapping meetings and count the blocks",
+       "verdict": "no"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "A min-heap of end times for rooms in use",
+       "verdict": "ok"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-a5",
+   "statement": "Count the ways to climb up to 100,000 stairs taking 1, 2 or 3 steps at a time, modulo 1,000,000,007.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 stairs. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "1-D DP: ways[i] = ways[i-1] + ways[i-2] + ways[i-3]",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(2\u207f), trillions of steps",
+       "fb": "",
+       "ok": false,
+       "text": "List every sequence of steps",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Recursion with memoization",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(1), about 1 steps",
+       "fb": "",
+       "ok": false,
+       "text": "Divide by 3 and use a formula",
+       "verdict": "no"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-a6",
+   "statement": "Up to 100,000 numbers arrive one at a time. After each one, report the 10th largest number so far.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 numbers. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n\u00b2 log n), about 166 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Sort everything after each number",
+       "verdict": "slow"
+      },
+      {
+       "best": true,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "A min-heap holding the 10 largest so far",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": false,
+       "text": "Keep only the largest number",
+       "verdict": "no"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "A sorted container with index lookup",
+       "verdict": "ok"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b1",
+   "statement": "An unsorted list of up to 100,000 prices. Return the positions of two prices that add up to exactly a gift card's value.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 prices. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "One pass with a hash map from price to position",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": false,
+       "text": "A sliding window",
+       "verdict": "no"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Sort (price, position) pairs and use two pointers",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 10 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Check every pair",
+       "verdict": "slow"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b2",
+   "statement": "Daily temperatures for up to 100,000 days. For every block of k consecutive days (k can be as large as the whole list), report the block's total.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 days. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n\u00b7k), about 5 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Re-add every block from scratch",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Prefix sums",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": false,
+       "text": "Sort the temperatures",
+       "verdict": "no"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Fixed-size sliding window with a running sum",
+       "verdict": "best"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b3",
+   "statement": "Up to 100,000 people and 100,000 friendships. How many separate friend groups are there, if friends of friends are in the same group?",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 people and as many friendships. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Union-find",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 10 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "A full search from every person",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": false,
+       "text": "Count the friendships",
+       "verdict": "no"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "BFS or DFS from each unvisited person",
+       "verdict": "best"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b4",
+   "statement": "Up to 50,000 boxes must be shipped in order. Find the smallest truck capacity that ships them all in at most D trips.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 50,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 2.5 billion steps at n = 50,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 780,500 steps at n = 50,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 50,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 50,000 boxes. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": true,
+       "cost": "O(n \u00b7 log(total)), about 1.5 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Binary search on the capacity with a greedy trip count",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n \u00b7 total weight), about 500 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Try every capacity from the heaviest box up",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b2 \u00b7 trips), about 100 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "DP over boxes and trips",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n log n), about 780,500 steps",
+       "fb": "",
+       "ok": false,
+       "text": "Sort the boxes by weight",
+       "verdict": "no"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b5",
+   "statement": "Up to 100,000 bookings, each with a start and end time, in any order. Merge every booking that overlaps another.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 bookings. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Sweep line over start and end events",
+       "verdict": "ok"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b3), trillions of steps",
+       "fb": "",
+       "ok": false,
+       "text": "Repeatedly merge any overlapping pair",
+       "verdict": "slow"
+      },
+      {
+       "best": true,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": true,
+       "text": "Sort by start, then one merging pass",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": false,
+       "text": "Merge only bookings that are next to each other in the input",
+       "verdict": "no"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  },
+  {
+   "id": "ax-b6",
+   "statement": "A list of up to 100,000 integers, some negative. Count the contiguous runs that add up to exactly k.",
+   "steps": [
+    {
+     "kind": "budget",
+     "note": "Rule of thumb: about 100 million simple steps per second.",
+     "options": [
+      {
+       "fb": "O(n\u00b3) is trillions of steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b3)"
+      },
+      {
+       "fb": "O(n\u00b2) is about 10 billion steps at n = 100,000: too slow.",
+       "ok": false,
+       "text": "O(n\u00b2)"
+      },
+      {
+       "fb": "Right: O(n log n) is about 1.7 million steps at n = 100,000, under the budget. Anything slower won't pass, so you can afford a sort, or a binary search for each item, but not a loop inside a loop.",
+       "ok": true,
+       "text": "O(n log n)"
+      },
+      {
+       "fb": "O(n) fits easily (about 100,000 steps), but it isn't the slowest that fits. Aiming lower than you need can send you hunting for a trick that doesn't exist.",
+       "ok": false,
+       "text": "O(n)"
+      }
+     ],
+     "prompt": "The input can have up to 100,000 numbers. What's the slowest running time that still finishes in about a second?"
+    },
+    {
+     "kind": "tool",
+     "options": [
+      {
+       "best": false,
+       "cost": "O(n log n), about 1.7 million steps",
+       "fb": "",
+       "ok": false,
+       "text": "Sort the numbers",
+       "verdict": "no"
+      },
+      {
+       "best": true,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": true,
+       "text": "Prefix sums with a hash map of how often each total appeared",
+       "verdict": "best"
+      },
+      {
+       "best": false,
+       "cost": "O(n\u00b2), about 10 billion steps",
+       "fb": "",
+       "ok": false,
+       "text": "Every start and every end",
+       "verdict": "slow"
+      },
+      {
+       "best": false,
+       "cost": "O(n), about 100,000 steps",
+       "fb": "",
+       "ok": false,
+       "text": "A sliding window",
+       "verdict": "no"
+      }
+     ],
+     "prompt": "Which approach fits the budget?"
+    }
+   ]
+  }
+ ],
  "problems": [
   {
    "clue": "fewest moves between states, each move costs one",
@@ -784,319 +1626,5 @@
    "title": "Gap Finder"
   }
  ],
- "spot": [
-  {
-   "clue": "sorted temperature readings",
-   "decoys": [
-    "a pair of readings",
-    "exactly 7 degrees"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-tp-1",
-   "pattern": "two_pointers",
-   "pool": "assessment",
-   "statement": "Given sorted temperature readings, find a pair of readings whose difference is exactly 7 degrees.",
-   "why": "Sorted + pair with a target difference: two pointers moving in the same direction."
-  },
-  {
-   "clue": "a sorted array that may include negatives",
-   "decoys": [
-    "in a single pass",
-    "the squares"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-tp-2",
-   "pattern": "two_pointers",
-   "pool": "assessment",
-   "statement": "Return the squares of a sorted array that may include negatives, also in sorted order, in a single pass.",
-   "why": "The biggest squares sit at the two ends, so fill the output from the back with pointers at both ends."
-  },
-  {
-   "clue": "in place",
-   "decoys": [
-    "the order of the words",
-    "a character array"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-tp-3",
-   "pattern": "two_pointers",
-   "pool": "assessment",
-   "statement": "Reverse the order of the words in a character array in place.",
-   "why": "Reverse the whole array, then each word, swapping with two pointers."
-  },
-  {
-   "clue": "any substring of exactly length k",
-   "decoys": [
-    "the maximum number of vowels",
-    "Return"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-sw-1",
-   "pattern": "sliding_window",
-   "pool": "assessment",
-   "statement": "Return the maximum number of vowels in any substring of exactly length k.",
-   "why": "Fixed-size window with a running vowel count."
-  },
-  {
-   "clue": "longest stretch of consecutive tickets",
-   "decoys": [
-    "A ticket log",
-    "customer IDs"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-sw-2",
-   "pattern": "sliding_window",
-   "pool": "assessment",
-   "statement": "A ticket log lists customer IDs. Find the longest stretch of consecutive tickets that involves at most 2 distinct customers.",
-   "why": "Longest window with at most 2 distinct values."
-  },
-  {
-   "clue": "smallest window",
-   "decoys": [
-    "all the letters",
-    "counting repeats"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-sw-3",
-   "pattern": "sliding_window",
-   "pool": "assessment",
-   "statement": "Find the smallest window of a string that contains all the letters of a second string, counting repeats.",
-   "why": "Minimum covering window: expand until everything is covered, shrink while it stays covered."
-  },
-  {
-   "clue": "divisible by 60",
-   "decoys": [
-    "pairs of songs",
-    "total length"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-hm-1",
-   "pattern": "hash_map",
-   "pool": "assessment",
-   "statement": "Return the number of pairs of songs whose total length is divisible by 60.",
-   "why": "Count remainders mod 60 in a map; each song pairs with earlier songs whose remainder completes 60."
-  },
-  {
-   "clue": "appear more than once",
-   "decoys": [
-    "a list of emails",
-    "in the order they first repeat"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-hm-2",
-   "pattern": "hash_map",
-   "pool": "assessment",
-   "statement": "Given a list of emails, report which ones appear more than once, in the order they first repeat.",
-   "why": "A set (or counts map) of emails seen so far."
-  },
-  {
-   "clue": "a sum divisible by k",
-   "decoys": [
-    "values may be negative",
-    "Find how many"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-hm-3",
-   "pattern": "hash_map",
-   "pool": "assessment",
-   "statement": "Find how many subarrays have a sum divisible by k, where values may be negative.",
-   "why": "Prefix sums mod k in a counts map: two prefixes with the same remainder bound a valid subarray."
-  },
-  {
-   "clue": "smallest daily capacity that lets you ship",
-   "decoys": [
-    "all packages",
-    "in order"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bs-1",
-   "pattern": "binary_search",
-   "pool": "assessment",
-   "statement": "Find the smallest daily capacity that lets you ship all packages, in order, within D days.",
-   "why": "Binary search on the capacity with a greedy day count."
-  },
-  {
-   "clue": "strictly increases and then strictly decreases",
-   "decoys": [
-    "the peak index",
-    "A mountain array"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bs-2",
-   "pattern": "binary_search",
-   "pool": "assessment",
-   "statement": "A mountain array strictly increases and then strictly decreases. Find the peak index using as few comparisons as possible.",
-   "why": "Compare mid with mid + 1 to know which side of the peak you're on."
-  },
-  {
-   "clue": "200,000 queries",
-   "decoys": [
-    "For each of",
-    "the smallest price"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bs-3",
-   "pattern": "binary_search",
-   "pool": "assessment",
-   "statement": "For each of 200,000 queries, find the smallest price in a sorted price list that is at least the query.",
-   "why": "Lower bound in a sorted list for each query."
-  },
-  {
-   "clue": "the fewest number of moves",
-   "decoys": [
-    "a large board",
-    "A knight"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bfs-1",
-   "pattern": "bfs_dfs",
-   "pool": "assessment",
-   "statement": "A knight starts on one square of a large board. What is the fewest number of moves to reach a target square?",
-   "why": "Unweighted shortest path: BFS over squares."
-  },
-  {
-   "clue": "connected directly or through other towns",
-   "decoys": [
-    "Count the provinces",
-    "two towns"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bfs-2",
-   "pattern": "bfs_dfs",
-   "pool": "assessment",
-   "statement": "Count the provinces, where two towns are in the same province if they're connected directly or through other towns.",
-   "why": "Connected components with DFS/BFS (or union-find)."
-  },
-  {
-   "clue": "starts in several cells",
-   "decoys": [
-    "a forest grid",
-    "each minute"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-bfs-3",
-   "pattern": "bfs_dfs",
-   "pool": "assessment",
-   "statement": "Fire starts in several cells of a forest grid and spreads to neighboring trees each minute. When does the last tree catch fire?",
-   "why": "Multi-source BFS; the answer is the last layer."
-  },
-  {
-   "clue": "the k-th largest number seen so far",
-   "decoys": [
-    "After each number arrives",
-    "output"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-heap-1",
-   "pattern": "heap",
-   "pool": "assessment",
-   "statement": "After each number arrives, output the k-th largest number seen so far.",
-   "why": "Min-heap of size k."
-  },
-  {
-   "clue": "Repeatedly take the largest pile",
-   "decoys": [
-    "remove half of it",
-    "the smallest possible total"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-heap-2",
-   "pattern": "heap",
-   "pool": "assessment",
-   "statement": "Repeatedly take the largest pile of stones and remove half of it, k times. What's the smallest possible total left?",
-   "why": "Max-heap: pop the largest, push back the reduced pile, k times."
-  },
-  {
-   "clue": "k sorted logs",
-   "decoys": [
-    "different servers",
-    "one timeline"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-heap-3",
-   "pattern": "heap",
-   "pool": "assessment",
-   "statement": "Combine k sorted logs from different servers into one timeline sorted by time.",
-   "why": "k-way merge with a min-heap of each log's next entry."
-  },
-  {
-   "clue": "free time slots",
-   "decoys": [
-    "at least 30 minutes",
-    "the earliest common slot"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-iv-1",
-   "pattern": "intervals",
-   "pool": "assessment",
-   "statement": "Two people's free time slots are given. Find the earliest common slot that lasts at least 30 minutes.",
-   "why": "Sort both lists and walk them, intersecting overlapping slots."
-  },
-  {
-   "clue": "pickup and drop-off points",
-   "decoys": [
-    "capacity C",
-    "carry everyone"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-iv-2",
-   "pattern": "intervals",
-   "pool": "assessment",
-   "statement": "Given trips with pickup and drop-off points, check whether a car with capacity C can carry everyone.",
-   "why": "Sweep +riders and -riders events in order of position."
-  },
-  {
-   "clue": "overlapping paint jobs",
-   "decoys": [
-    "the total length of road",
-    "mile markers"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-iv-3",
-   "pattern": "intervals",
-   "pool": "assessment",
-   "statement": "Find the total length of road painted, given overlapping paint jobs as start and end mile markers.",
-   "why": "Merge overlapping ranges and add up their lengths."
-  },
-  {
-   "clue": "the number of ways to make change",
-   "decoys": [
-    "unlimited coins",
-    "the given types"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-dp-1",
-   "pattern": "dp_1d",
-   "pool": "assessment",
-   "statement": "Return the number of ways to make change for an amount using unlimited coins of the given types.",
-   "why": "ways[x] += ways[x - c], looping coins on the outside so orders aren't double counted."
-  },
-  {
-   "clue": "no two adjacent fences share a color",
-   "decoys": [
-    "minimizing the total cost",
-    "Paint a row"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-dp-2",
-   "pattern": "dp_1d",
-   "pool": "assessment",
-   "statement": "Paint a row of fences so no two adjacent fences share a color, minimizing the total cost.",
-   "why": "cost[i][color] = price + min over other colors of cost[i-1]."
-  },
-  {
-   "clue": "the fewest cuts",
-   "decoys": [
-    "all palindromes",
-    "Cut a string"
-   ],
-   "difficulty": 2,
-   "id": "as-sp-dp-3",
-   "pattern": "dp_1d",
-   "pool": "assessment",
-   "statement": "Cut a string into pieces that are all palindromes, using the fewest cuts.",
-   "why": "cuts[i] = min over palindromic endings of cuts[start] + 1."
-  }
- ],
- "version": "e3f44a894581"
+ "version": "b82974150ef0"
 }

@@ -59,17 +59,44 @@ export interface Problem {
   solution: string | null;
   tests: BankTest[];
   pitfalls: Pitfall[];
+  path?: ThinkingPath; // every practice problem has one
 }
 
-export interface SpotItem {
+export type StepKind = "brute" | "budget" | "bottleneck" | "tool";
+export type Verdict = "best" | "ok" | "slow" | "no";
+
+export interface PathOption {
+  text: string;
+  ok: boolean;
+  fb: string;
+  best?: boolean;
+  verdict?: Verdict;
+  cost?: string;
+}
+
+export interface PathStep {
+  kind: StepKind;
+  prompt: string;
+  note?: string;
+  options: PathOption[];
+}
+
+/** The thinking path: brute force, budget, bottleneck, tool. */
+export interface ThinkingPath {
+  n: number;
+  unit: string;
+  steps: PathStep[];
+}
+
+export interface GlossaryTerm {
   id: string;
-  pattern: PatternId;
-  pool: "practice" | "assessment";
-  difficulty: number;
-  statement: string;
-  clue: string;
-  decoys: string[];
-  why: string;
+  term: string;
+  aliases: string[];
+  short: string;
+  when: string;
+  example: string;
+  cost: string;
+  group: "Running time" | "Data structures" | "Techniques" | "Vocabulary";
 }
 
 /** Client bank: practice content only. Held-out tests live in src/server/heldout.json. */
@@ -77,7 +104,7 @@ export interface Bank {
   version: string;
   patterns: Pattern[];
   problems: Problem[];
-  spot: SpotItem[];
+  glossary: GlossaryTerm[];
 }
 
 export const bank = raw as unknown as Bank;
@@ -85,10 +112,17 @@ export const bank = raw as unknown as Bank;
 export const PATTERN_IDS = bank.patterns.map((p) => p.id);
 export const patternById = Object.fromEntries(bank.patterns.map((p) => [p.id, p])) as Record<PatternId, Pattern>;
 export const problemById = Object.fromEntries(bank.problems.map((p) => [p.id, p])) as Record<string, Problem>;
-export const spotById = Object.fromEntries(bank.spot.map((s) => [s.id, s])) as Record<string, SpotItem>;
+export const glossaryById = Object.fromEntries(bank.glossary.map((t) => [t.id, t])) as Record<string, GlossaryTerm>;
 
 export const practiceProblems = bank.problems.filter((p) => p.pool === "practice");
-export const practiceSpot = bank.spot.filter((s) => s.pool === "practice");
+
+export const STEP_LABELS: Record<StepKind, { label: string; short: string; habit: string }> = {
+  brute: { label: "Brute force", short: "Brute force", habit: "Start from the simplest correct approach and its cost" },
+  budget: { label: "Budget", short: "Budget", habit: "Read the input limits to know how fast you need to be" },
+  bottleneck: { label: "Bottleneck", short: "Bottleneck", habit: "Find the wasted work and the observation that removes it" },
+  tool: { label: "Tool", short: "Tool", habit: "Pick an approach that fits, and know its tradeoffs" },
+};
+export const STEP_KINDS: StepKind[] = ["brute", "budget", "bottleneck", "tool"];
 
 export function familyMembers(family: string): Problem[] {
   return bank.problems.filter((p) => p.family === family);
@@ -101,9 +135,9 @@ export const MISTAKE_LABELS: Record<MistakeType, { label: string; short: string;
     advice: "Before planning, underline every constraint word: strictly, at most, inclusive, distinct, sorted, can be negative.",
   },
   wrong_pattern: {
-    label: "Picked the wrong pattern",
-    short: "Wrong pattern",
-    advice: "Name the clue that justifies your approach before you code. If you can't point at it in the statement, keep looking.",
+    label: "Picked an approach that can't work",
+    short: "Wrong approach",
+    advice: "Before coding, say what the brute force wastes and which detail in the statement lets you skip it. If no detail backs your approach, keep looking.",
   },
   wrong_details: {
     label: "Right idea, wrong details",

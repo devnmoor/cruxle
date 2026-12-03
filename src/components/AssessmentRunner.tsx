@@ -1,8 +1,10 @@
 "use client";
 /**
  * Locked test mode for the Day 1 baseline, weekly check-ins and the week-6 final:
- * timed, no hints, no pasting, hidden tests. Read-and-plan items come first,
- * then the coding problems, all on one clock.
+ * timed, no hints, no pasting, hidden tests. Read-and-plan items come first (the
+ * budget and tool steps of a thinking path, one pick each, no feedback), then the
+ * coding problems, all on one clock. Definitions stay available, without the
+ * "when to use it" part that would give answers away.
  *
  * Content is passed in as objects. For the baseline and final it comes from the
  * server when the clock starts (no answers included), and `remoteCheck` asks the
@@ -11,21 +13,42 @@
 import { useEffect, useRef, useState } from "react";
 import { useActiveTime } from "@/lib/useActiveTime";
 import { ProblemWorkspace, type RemoteCheck, type WorkspaceProblem, type WorkspaceResult } from "./ProblemWorkspace";
-import { SpotCard, type SpotResult, type SpotView } from "./SpotCard";
+import { GlossaryProvider } from "./Glossary";
+import { ThinkingPath, type PathStepView } from "./ThinkingPath";
 import { clock } from "./ui";
 
+export interface ItemView {
+  id: string;
+  statement: string;
+  steps: PathStepView[];
+}
+
+/** One pick (option index) per step, in step order. */
+export interface ItemAnswer {
+  id: string;
+  picks: number[];
+}
+
 export interface AssessmentRaw {
-  spot: SpotResult[];
+  items: ItemAnswer[];
   workspaces: { id: string; result: WorkspaceResult }[];
 }
 
 export interface AssessmentContent {
-  spot: SpotView[];
+  items: ItemView[];
   problems: WorkspaceProblem[];
   minutes: number;
 }
 
-export function AssessmentRunner({
+export function AssessmentRunner(props: Parameters<typeof Runner>[0]) {
+  return (
+    <GlossaryProvider brief>
+      <Runner {...props} />
+    </GlossaryProvider>
+  );
+}
+
+function Runner({
   title,
   intro,
   content,
@@ -40,21 +63,21 @@ export function AssessmentRunner({
   /** Null until loaded; for server tests it's loaded by onStart. */
   content: AssessmentContent | null;
   minutesHint: number;
-  counts: { spot: number; problems: number };
+  counts: { items: number; problems: number };
   /** Called when the learner starts the clock; resolve false to stay on the intro (it should show its own error). */
   onStart?: () => Promise<boolean>;
   remoteCheck?: RemoteCheck;
   onComplete: (raw: AssessmentRaw) => void;
 }) {
-  const [stage, setStage] = useState<"intro" | "spot" | "code" | "done">("intro");
+  const [stage, setStage] = useState<"intro" | "think" | "code" | "done">("intro");
   const [starting, setStarting] = useState(false);
   const [i, setI] = useState(0);
-  const [spot, setSpot] = useState<SpotResult[]>([]);
+  const [items, setItems] = useState<ItemAnswer[]>([]);
   const [work, setWork] = useState<{ id: string; result: WorkspaceResult }[]>([]);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const completed = useRef(false);
-  useActiveTime(stage === "spot" || stage === "code");
+  useActiveTime(stage === "think" || stage === "code");
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -65,16 +88,16 @@ export function AssessmentRunner({
   const remaining = deadline ? deadline - now : minutes * 60000;
   const timeUp = deadline !== null && remaining <= 0;
 
-  function finish(spotRes: SpotResult[], workRes: { id: string; result: WorkspaceResult }[]) {
+  function finish(itemRes: ItemAnswer[], workRes: { id: string; result: WorkspaceResult }[]) {
     if (completed.current) return;
     completed.current = true;
     setStage("done");
-    onComplete({ spot: spotRes, workspaces: workRes });
+    onComplete({ items: itemRes, workspaces: workRes });
   }
 
   // Out of time during the reading section: skip straight to scoring.
   useEffect(() => {
-    if (timeUp && stage === "spot") finish(spot, work);
+    if (timeUp && stage === "think") finish(items, work);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp, stage]);
 
@@ -84,7 +107,7 @@ export function AssessmentRunner({
     setStarting(false);
     if (!ok) return;
     setDeadline(Date.now() + minutes * 60000);
-    setStage(counts.spot ? "spot" : "code");
+    setStage(counts.items ? "think" : "code");
   }
 
   if (stage === "intro" || !content) {
@@ -94,9 +117,10 @@ export function AssessmentRunner({
         <div className="space-y-3 text-[1.05rem] text-ink-2">{intro}</div>
         <ul className="list-disc space-y-1 pl-5 text-[1.05rem]">
           <li>
-            {minutes} minutes total: {counts.spot} read-and-plan questions, then {counts.problems} coding problem{counts.problems > 1 ? "s" : ""} in Python.
+            {minutes} minutes total: {counts.items} read-and-plan problems (no code: the running-time budget and an approach for each), then {counts.problems} coding problem
+            {counts.problems > 1 ? "s" : ""} in Python.
           </li>
-          <li>No hints, no coach, and pasting is turned off.</li>
+          <li>No hints, no coach, and pasting is turned off. Tapping a term still shows its definition.</li>
           <li>Tests are hidden: you'll see how many pass, not the inputs.</li>
           <li>None of these problems ever appear in practice.</li>
         </ul>
@@ -118,22 +142,26 @@ export function AssessmentRunner({
     </div>
   );
 
-  if (stage === "spot") {
-    const item = content.spot[i];
+  if (stage === "think") {
+    const item = content.items[i];
     return (
       <div className="mx-auto max-w-3xl">
         {header}
-        <p className="mb-4 text-ink-2">Read it, don't code it: pick the approach, then the detail that tells you.</p>
-        <SpotCard
+        <ThinkingPath
           key={item.id}
-          item={item}
+          id={item.id}
+          statement={item.statement}
+          steps={item.steps}
           mode="test"
-          index={i}
-          total={content.spot.length}
-          onDone={(r) => {
-            const next = [...spot, r];
-            setSpot(next);
-            if (i + 1 < content.spot.length) setI(i + 1);
+          header={
+            <p className="text-ink-2">
+              Read and plan, don't code. {i + 1} of {content.items.length}. One pick per question; no feedback until the end.
+            </p>
+          }
+          onDone={(answers) => {
+            const next = [...items, { id: item.id, picks: answers.map((a) => a.firstPick) }];
+            setItems(next);
+            if (i + 1 < content.items.length) setI(i + 1);
             else if (content.problems.length) {
               setI(0);
               setStage("code");
@@ -162,7 +190,7 @@ export function AssessmentRunner({
           const next = [...work, { id: problem.id, result: r }];
           setWork(next);
           if (i + 1 < content.problems.length && !timeUp) setI(i + 1);
-          else finish(spot, next);
+          else finish(items, next);
         }}
       />
     </div>

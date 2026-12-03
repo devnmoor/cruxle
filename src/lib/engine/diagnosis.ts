@@ -7,7 +7,7 @@
  *   3. automatic rules from: declared plan vs the real pattern, which test
  *      categories failed, timeouts, hint usage, and whether code ever ran
  */
-import type { MistakeType, PatternId, TestCategory } from "@/lib/bank";
+import type { MistakeType, PatternId, TestCategory, Verdict } from "@/lib/bank";
 
 export interface TestOutcome {
   cat: TestCategory;
@@ -16,7 +16,8 @@ export interface TestOutcome {
 
 export interface AttemptSignals {
   pattern: PatternId;
-  declaredPattern?: PatternId | null;
+  /** Verdict of the approach the learner picked before coding (tool step), if any. */
+  toolVerdict?: Verdict | null;
   solved: boolean;
   hintsUsed: number; // 0-4
   codeChanged: boolean; // false if the starter was never edited meaningfully
@@ -41,8 +42,8 @@ export function autoDiagnose(s: AttemptSignals): Diagnosis {
   if (s.solved) {
     // Solved, but leaning on the "pattern" rung of the hint ladder after a wrong plan
     // means recognition was the gap.
-    if (s.hintsUsed >= 3 && s.declaredPattern && s.declaredPattern !== s.pattern) {
-      reasons.push("You solved it after the hint revealed the pattern, and your plan named a different one.");
+    if (s.hintsUsed >= 3 && s.toolVerdict === "no") {
+      reasons.push("You solved it after the hints revealed the approach, and the one you picked first wouldn't have worked.");
       return { mistake: "wrong_pattern", source: "auto", reasons };
     }
     return { mistake: null, source: "none", reasons: ["Solved."] };
@@ -53,8 +54,8 @@ export function autoDiagnose(s: AttemptSignals): Diagnosis {
     return { mistake: "couldnt_start", source: "auto", reasons };
   }
 
-  if (s.declaredPattern && s.declaredPattern !== s.pattern) {
-    reasons.push("Your plan used a different approach than this problem needs.");
+  if (s.toolVerdict === "no") {
+    reasons.push("Your first pick for the approach couldn't solve this problem, so recognizing what it needs is the gap to close.");
     return { mistake: "wrong_pattern", source: "auto", reasons };
   }
 

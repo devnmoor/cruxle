@@ -4,9 +4,7 @@
  * Each skill keeps P(learned). After every observation we apply Bayes' rule with
  * slip/guess probabilities, then the chance of learning from the practice step.
  * Skills in Cruxle:
- *   recognize:<pattern>  - picks the right approach for an unlabeled problem
- *   implement:<pattern>  - solves a problem of that pattern without heavy hints
- *   avoid:<mistake>      - completes an attempt without that kind of mistake
+ * Skills are listed on SkillId below.
  */
 import type { MistakeType, PatternId } from "@/lib/bank";
 
@@ -24,11 +22,19 @@ export interface BktState {
   lastAt?: string; // ISO time of last observation
 }
 
-export type SkillId = `recognize:${PatternId}` | `implement:${PatternId}` | `avoid:${MistakeType}`;
+export type StepSkill = "brute" | "budget" | "bottleneck";
+/**
+ * recognize:<pattern>  picks an approach that fits (the tool step of a thinking path)
+ * implement:<pattern>  codes a solution
+ * step:<kind>          a thinking habit across all patterns (brute force, budget, bottleneck)
+ * avoid:<mistake>      finishes an attempt without that mistake
+ */
+export type SkillId = `recognize:${PatternId}` | `implement:${PatternId}` | `avoid:${MistakeType}` | `step:${StepSkill}`;
 
-export const PARAMS: Record<"recognize" | "implement" | "avoid", BktParams> = {
-  // 8 options with a clue to justify: guessing is possible but not easy.
-  recognize: { pInit: 0.2, pLearn: 0.12, pSlip: 0.08, pGuess: 0.15 },
+export const PARAMS: Record<"recognize" | "implement" | "avoid" | "step", BktParams> = {
+  // About 4 options, several of which can be right: guessing is easier than with labels.
+  recognize: { pInit: 0.2, pLearn: 0.12, pSlip: 0.08, pGuess: 0.3 },
+  step: { pInit: 0.25, pLearn: 0.1, pSlip: 0.08, pGuess: 0.3 },
   implement: { pInit: 0.12, pLearn: 0.15, pSlip: 0.15, pGuess: 0.08 },
   avoid: { pInit: 0.5, pLearn: 0.08, pSlip: 0.12, pGuess: 0.35 },
 };

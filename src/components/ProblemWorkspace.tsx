@@ -1,12 +1,12 @@
 "use client";
 /**
- * One real problem. Practice mode: explain your plan first, then code, with a
- * 4-rung hint ladder (every rung used is recorded) and an AI coach that only
- * asks questions. Locked mode (baseline, check-in, final): no hints, no paste,
- * hidden tests, just a pass count.
+ * One real problem, coding part. In practice the plan comes first (the thinking
+ * path, in the session), then this: code with a 4-rung hint ladder (every rung
+ * used is recorded) and an AI coach that only asks questions. Locked mode
+ * (baseline, check-in, final): no hints, no paste, hidden tests, a pass count.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { patternById, type PatternId, type Problem } from "@/lib/bank";
+import type { Problem, Verdict } from "@/lib/bank";
 import { coachHint } from "@/lib/coach/client";
 import type { TestOutcome } from "@/lib/engine/diagnosis";
 import { getRunner, type LoadError, type RunReport, type TestResult } from "@/lib/runner";
@@ -20,7 +20,6 @@ export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "st
 /** Asks the server which "ran" results passed. */
 export type RemoteCheck = (problemId: string, results: TestResult[]) => Promise<Record<number, boolean> | { error: string }>;
 import { CodeEditor } from "./CodeEditor";
-import { PatternPicker } from "./PatternPicker";
 import { clock, Pre, RichText } from "./ui";
 
 export interface WorkspaceResult {
@@ -28,7 +27,7 @@ export interface WorkspaceResult {
   hintsUsed: number;
   runs: number;
   submissions: number;
-  declaredPattern: PatternId | null;
+  toolVerdict: Verdict | null;
   plan: string;
   code: string;
   testsPassed: number;
@@ -40,6 +39,16 @@ export interface WorkspaceResult {
   ms: number;
   resultsSummary: string;
   digests: { id: number; digest?: string }[]; // output hashes from the last full run (server grading)
+}
+
+/** What the learner decided before coding (from the thinking path). */
+export interface ApproachPlan {
+  /** Their own words, or the path's bottleneck and tool picks. */
+  plan: string;
+  /** The approach they chose, in words (for the coach). */
+  tool: string | null;
+  /** Verdict of their first pick at the tool step. */
+  toolVerdict: Verdict | null;
 }
 
 const RUNG_NAMES = ["A question", "The key observation", "The pattern", "Pseudocode"];
@@ -68,9 +77,11 @@ export function ProblemWorkspace({
   remainingMs,
   forceFinish = false,
   remoteCheck,
+  approach,
 }: {
   problem: WorkspaceProblem;
   mode: "practice" | "locked";
+  approach?: ApproachPlan;
   timerOn?: boolean;
   onFinish: (r: WorkspaceResult) => void;
   remainingMs?: number;
@@ -79,10 +90,8 @@ export function ProblemWorkspace({
   remoteCheck?: RemoteCheck;
 }) {
   const locked = mode === "locked";
-  const [phase, setPhase] = useState<"plan" | "code" | "solved">(locked ? "code" : "plan");
-  const [declared, setDeclared] = useState<PatternId | null>(null);
-  const [plan, setPlan] = useState("");
-  const [saidAloud, setSaidAloud] = useState(false);
+  const [phase, setPhase] = useState<"code" | "solved">("code");
+  const plan = approach?.plan ?? "";
   const [code, setCode] = useState(problem.starter);
   const [running, setRunning] = useState<null | { done: number; total: number; kind: "run" | "submit" }>(null);
   const [report, setReport] = useState<RunReport | null>(null);
@@ -115,12 +124,10 @@ export function ProblemWorkspace({
   }, []);
 
   useEffect(() => {
-    setPhase(locked ? "code" : "plan");
+    setPhase("code");
     setCode(problem.starter);
     setReport(null);
     setHintsUsed(0);
-    setDeclared(null);
-    setPlan("");
     setCoachLog([]);
     setStats({ runs: 0, submissions: 0, everRan: false, anyLoaded: false });
     started.current = Date.now();
@@ -177,8 +184,8 @@ export function ProblemWorkspace({
       hintsUsed,
       runs: stats.runs,
       submissions: stats.submissions,
-      declaredPattern: declared,
-      plan: saidAloud && !plan.trim() ? "(explained out loud)" : plan,
+      toolVerdict: approach?.toolVerdict ?? null,
+      plan,
       code,
       testsPassed: results.filter((r) => r.status === "passed").length,
       testsTotal: lastKind === "submit" ? results.length : problem.tests.length,
@@ -200,7 +207,7 @@ export function ProblemWorkspace({
       problemId: problem.id,
       code,
       plan,
-      declaredPattern: declared,
+      approach: approach?.tool ?? null,
       hintsUsed,
       results: summarize(report),
       question: q,
@@ -210,51 +217,6 @@ export function ProblemWorkspace({
     else if (hintsUsed === 0) setHintsUsed(1);
     setCoachQ("");
     setCoachBusy(false);
-  }
-
-  // ------------------------------------------------------------------ plan first
-  if (phase === "plan") {
-    const ready = declared && (plan.trim().length >= 12 || saidAloud);
-    return (
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-        <section aria-label="Problem">
-          <h2 className="text-2xl font-extrabold tracking-tight">{problem.title}</h2>
-          <p className="mt-1 text-sm text-ink-2">Difficulty {problem.difficulty} of 5</p>
-          <div className="sheet mt-4 px-5 py-5 text-[1.05rem]">
-            <RichText text={problem.statement} />
-          </div>
-        </section>
-        <section aria-label="Your plan" className="space-y-5">
-          <div>
-            <h3 className="text-lg font-bold">Plan before you code</h3>
-            <p className="text-ink-2">Interviewers want to hear your approach first. It's also how Cruxle tells a wrong idea apart from a small bug.</p>
-          </div>
-          <div>
-            <p className="mb-2 font-semibold">Which approach will you use?</p>
-            <PatternPicker value={declared} onChange={setDeclared} compact />
-          </div>
-          <div>
-            <label htmlFor="plan" className="mb-2 block font-semibold">
-              Your plan, in a sentence or two
-            </label>
-            <textarea
-              id="plan"
-              value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-              rows={4}
-              placeholder="e.g. Keep a window of songs with no repeats; when a song repeats, move the left edge past its last position."
-              className="w-full rounded-md border border-rule bg-white px-3 py-2.5 text-[1rem] focus:border-cobalt focus:outline-none"
-            />
-            <label className="mt-2 flex items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={saidAloud} onChange={(e) => setSaidAloud(e.target.checked)} />I explained it out loud instead
-            </label>
-          </div>
-          <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => setPhase("code")}>
-            Start coding
-          </button>
-        </section>
-      </div>
-    );
   }
 
   // ------------------------------------------------------------------ coding
@@ -275,12 +237,11 @@ export function ProblemWorkspace({
           )}
         </div>
         <div className="sheet-plain px-4 py-4 text-[1rem]">
-          <RichText text={problem.statement} />
+          <RichText text={problem.statement} terms />
         </div>
-        {!locked && declared && (
-          <div className="text-[0.95rem] text-ink-2">
-            Your plan: <strong className="text-ink">{patternById[declared].name}</strong>
-            {plan.trim() ? `: ${plan.trim()}` : ""}
+        {!locked && plan.trim() && (
+          <div className="rounded-md border-l-4 border-cobalt bg-white px-3 py-2 text-[0.95rem]">
+            <span className="font-semibold">Your plan:</span> {plan.trim()}
           </div>
         )}
 

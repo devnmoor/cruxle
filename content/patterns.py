@@ -1,7 +1,7 @@
 """The 8 MVP patterns and the two held-out assessment forms.
 
 Each pattern lists the "tells": the kinds of details in a problem statement
-that should make you reach for it. Spot the pattern drills train exactly this.
+that should make you reach for it.
 """
 
 PATTERNS = [
@@ -67,16 +67,6 @@ PATTERNS = [
 # Learners are randomly assigned A-then-B or B-then-A (counterbalancing), so a
 # form that is slightly easier can't fake improvement.
 FORMS = {
-    "A": {
-        "minutes": 30,
-        "problems": ["as-tp-gap", "as-bfs-lock", "as-bs-sensors"],
-        "spot": ["as-sp-tp-1", "as-sp-sw-1", "as-sp-hm-1", "as-sp-bs-1", "as-sp-bfs-1", "as-sp-heap-1",
-                 "as-sp-iv-1", "as-sp-dp-1", "as-sp-tp-2", "as-sp-hm-2", "as-sp-bfs-2", "as-sp-iv-2"],
-    },
-    "B": {
-        "minutes": 30,
-        "problems": ["as-sw-repair", "as-iv-free", "as-dp-split"],
-        "spot": ["as-sp-tp-3", "as-sp-sw-2", "as-sp-hm-3", "as-sp-bs-2", "as-sp-bfs-3", "as-sp-heap-2",
-                 "as-sp-iv-3", "as-sp-dp-2", "as-sp-sw-3", "as-sp-bs-3", "as-sp-heap-3", "as-sp-dp-3"],
-    },
+    "A": {"minutes": 30, "problems": ["as-tp-gap", "as-bfs-lock", "as-bs-sensors"], "items": ["ax-a1", "ax-a2", "ax-a3", "ax-a4", "ax-a5", "ax-a6"]},
+    "B": {"minutes": 30, "problems": ["as-sw-repair", "as-iv-free", "as-dp-split"], "items": ["ax-b1", "ax-b2", "ax-b3", "ax-b4", "ax-b5", "ax-b6"]},
 }

@@ -44,7 +44,7 @@ export function ServerTest({
 
   async function start() {
     setError(null);
-    const r = await post<Started & { spot: { id: string; statement: string; phrases: string[] }[] }>("/api/assessment/start", { form });
+    const r = await post<Started>("/api/assessment/start", { form });
     if (!r.ok) {
       setError(r.error);
       return false;
@@ -70,7 +70,7 @@ export function ServerTest({
     const r = await post<{ result: AssessmentResult }>("/api/assessment/grade", {
       token: content!.token,
       date: dateKey(),
-      spot: o.spot.map((s) => ({ id: s.itemId, chosen: s.chosen, cluePicked: s.cluePicked })),
+      items: o.items,
       problems: o.workspaces.map((w) => ({ id: w.id, results: w.result.digests })),
     });
     setGrading(false);
@@ -106,7 +106,7 @@ export function ServerTest({
         intro={intro}
         content={content}
         minutesHint={30}
-        counts={{ spot: 12, problems: 3 }}
+        counts={{ items: 6, problems: 3 }}
         onStart={start}
         remoteCheck={check}
         onComplete={grade}

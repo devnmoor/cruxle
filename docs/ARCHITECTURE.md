@@ -1,29 +1,30 @@
 # Architecture
 
 ```
-Browser                                                     Server (Next.js on Vercel or any Node host)
-┌──────────────────────────────────────────────────────┐   ┌──────────────────────────────────────┐
-│ Next.js App Router pages (React 19)                  │   │ /api/coach/hint      Socratic hints  │
-│   /  /daily  /today  /session  /start                │──▶│ /api/coach/debrief   grade insight   │
-│   /checkin  /final  /progress  /guarantee            │   │ /api/coach/diagnose  label mistake   │
-│                                                      │   │   Anthropic API (optional) + guards  │
-│                                                      │   │ /api/assessment/{start,check,grade}  │
-│                                                      │   │   held-out tests, HMAC-signed        │
-│                                                      │   │ /api/og  Daily Crux share images     │
-│ Engine (pure TypeScript, unit-tested)                │   └──────────────────────────────────────┘
-│   bkt · diagnosis · planner · scheduler (ts-fsrs)    │
-│   scoring · guarantee · daily · insights · activity  │
-│                                                      │
-│ Store: localStorage (versioned, cross-tab, export)   │
-│                                                      │
-│ Judge: Web Worker ─▶ Pyodide (Python 3.14 in WASM)   │
-│   harness.py + cruxgen.py, one test per message      │
-└──────────────────────────────────────────────────────┘
+Browser                                              Server (Next.js on Vercel or any Node host)
++--------------------------------------------------+   +--------------------------------------------+
+| Pages (React 19, App Router)                     |   | /api/coach/{hint,debrief,diagnose}         |
+|   /  /daily  /today  /session  /start  /toolbox  |-->|   Anthropic API (optional) + guards        |
+|   /checkin  /final  /progress  /login            |   | /api/assessment/{start,check,grade}        |
+| ThinkingPath: brute force, budget, bottleneck,   |   |   held-out tests, HMAC-signed              |
+|   tool (learn and test modes)                    |   | /api/results  stores verified scores       |
+| Glossary panel: tappable terms, one per page     |   | /auth/callback  sign-in code exchange      |
+|                                                  |   | /api/og  Daily Crux share images           |
+| Engine (pure TypeScript, unit-tested)            |   | proxy.ts  refreshes sign-in sessions       |
+|   bkt, diagnosis, planner, scheduler (ts-fsrs),  |   +--------------------------------------------+
+|   scoring, guarantee, daily, insights, merge     |
+|                                                  |   +--------------------------------------------+
+| Store: localStorage (versioned, cross-tab)       |<->| Supabase (optional): auth + row-level      |
+| Sync: src/lib/sync.ts when signed in             |   |   security; learner_state,                 |
+|                                                  |   |   assessment_results                       |
+| Judge: Web Worker -> Pyodide (Python in WASM)    |   +--------------------------------------------+
+|   harness.py + cruxgen.py, one test per message  |
++--------------------------------------------------+
 ```
 
 ## Principles
 
-- **Local-first.** The whole learner model is one JSON document in localStorage (`src/lib/store.ts`). The engine is pure functions over that document, so moving it to a server later means swapping the store, not rewriting logic.
+- **Local-first.** The whole learner model is one JSON document in localStorage (`src/lib/store.ts`). The engine is pure functions over that document. Signed-in learners also get it mirrored to their account (see "Accounts and sync").
 - **Zero-cost judging.** Python runs in the learner's browser via Pyodide, self-hosted from `public/pyodide/` (copied from `node_modules` at `postinstall`). No code-execution servers.
 - **Trustworthy content.** Nothing ships unless the content build proves it (see [CONTENT_GUIDE.md](CONTENT_GUIDE.md)).
 - **The coach is optional.** Every AI feature has a deterministic fallback, so the app works fully without an API key.
@@ -43,7 +44,7 @@ Browser                                                     Server (Next.js on V
 
 The content build writes held-out content to `src/server/heldout.json`, which only server code imports; the client bank (`src/content/bank.json`) holds practice content only. A test-suite check and a grep of `.next/static` confirm no held-out title or id reaches the browser.
 
-1. `POST /api/assessment/start {form}` returns a signed, expiring session token (HMAC-SHA256 with `CRUXLE_SIGNING_SECRET`; test minutes + 5 minutes of grace) and the problems and read-and-plan items **without answers**: no expected outputs or digests, no patterns, no clues (phrases to tap are listed in statement order).
+1. `POST /api/assessment/start {form}` returns a signed, expiring session token (HMAC-SHA256 with `CRUXLE_SIGNING_SECRET`; test minutes + 5 minutes of grace) and the problems and read-and-plan items **without answers**: no expected outputs or digests, no patterns, and for each item only the step prompts and option texts (no "ok" flags, verdicts or feedback). Items are answered in test mode (one pick per step, no feedback) and sent as option indices.
 2. The browser runs the learner's code in Pyodide. For tests with no answer attached, `harness.py` returns status `ran` plus the SHA-256 of the output's canonical JSON.
 3. `POST /api/assessment/check` compares those hashes with the expected ones and returns pass/fail per test, so the learner sees "5 of 7 passed" without the answers leaving the server.
 4. `POST /api/assessment/grade` grades the final answers and hashes (unanswered or unrun counts as wrong) and returns the result with a signed receipt (form, score, solved, start and grading times, date).
@@ -54,15 +55,31 @@ Everything is stateless, so it runs on serverless hosts. Learner code still runs
 
 | Module | What it does |
 |---|---|
-| `bkt.ts` | Bayesian Knowledge Tracing per skill: `recognize:<pattern>`, `implement:<pattern>`, `avoid:<mistake>`. |
-| `diagnosis.ts` | One mistake label per attempt from the declared plan, failing test categories, timeouts, hints and whether code ran. Priority: self-report, then the coach's code review (if confident), then rules. |
-| `scheduler.ts` | FSRS via `ts-fsrs` (day-level, no minute steps) for `family:<family>` (returns as a sibling) and `spot:<pattern>` cards. |
-| `planner.ts` | Builds the day: warm-ups from your mistake queue, 8 interleaved spot items weighted to weak or due patterns (never the same pattern twice in a row), and one problem: a due sibling first, otherwise the problem closest to a 70% solve chance under a logistic ability model. |
-| `scoring.ts` | The Unseen Problem Score (75 coding, 25 reading) and the Readiness Score (capped at 60 without unseen-problem evidence). |
+| `bkt.ts` | Bayesian Knowledge Tracing per skill: `recognize:<pattern>` (the tool step on that pattern's problems), `implement:<pattern>` (coding), `avoid:<mistake>`, and the cross-pattern habits `step:brute`, `step:budget`, `step:bottleneck`. |
+| `state.ts` | The learner document, its migration from v1 (label-quiz era), and how answers update it: `applyStepAnswer` (one path step, first try or not), `schedulePathBlock`, `applyAttempt`. |
+| `diagnosis.ts` | One mistake label per attempt from the verdict of the first approach picked before coding, failing test categories, timeouts, hints and whether code ran. Priority: self-report, then the coach's code review (if confident), then rules. |
+| `scheduler.ts` | FSRS via `ts-fsrs` (day-level, no minute steps) for `family:<family>` (returns as a sibling) and `reason:<pattern>` cards. |
+| `planner.ts` | Builds the day: warm-ups from your mistake queue, quick thinking paths (2, or 3 on a busy day) on different patterns weighted to weak or due ones, and one coding problem: a due sibling first, otherwise the problem closest to a 70% solve chance under a logistic ability model. `scaffoldLevel` sets how much help the coding problem's plan gets (guided, lighter, independent). |
+| `scoring.ts` | The Unseen Problem Score (75 coding, 25 read-and-plan: 40% budget, 60% tool per item) and the Readiness Score (capped at 60 without unseen-problem evidence). |
+| `merge.ts` | Combines two copies of progress (unions of logs, larger activity per day, the better-supported skill estimate, the earliest baseline and final, resets win). Tested in `tests/merge.test.ts`. |
 | `guarantee.ts` | 42-day program, 20 active minutes a day, one busy day a week, 4 repairs, the week-1 baseline adjustment, and the outcome. All thresholds are in one `GUARANTEE` object. |
-| `daily.ts` | Deterministic daily set (5 items, 5 patterns, same for everyone), share text, and stats. |
-| `insights.ts` | "You reach for X when unsure", "you rush when timed", "X fades after a week away", and per-pattern skill sentences. |
+| `daily.ts` | The daily problem (same for everyone, cycling through every practice problem before repeating), tiles by tries per step, share text and codes, and stats. |
+| `insights.ts` | "Budget is your strongest step; bottleneck is your weakest", "you rush when timed", "X fades after a week away", and per-pattern skill sentences. |
 | `activity.ts` | Active-minute accounting: tab visible and an interaction within the last 60 s. |
+
+## Thinking paths and definitions (UI)
+
+- `src/components/ThinkingPath.tsx` renders any path. **Learn mode** (sessions, Daily Crux, landing demo): a wrong pick shows why and you try again; once the tool step is right, every option is listed with its verdict (best fit, works, too slow, won't work), running time and explanation. **Test mode** (check-ins, baseline, final): one pick per step, no feedback.
+- `src/components/ProblemPlan.tsx` plans the session's coding problem at the learner's scaffold level, then hands the plan and the first tool pick's verdict to the code workspace and the coach.
+- `src/components/Glossary.tsx`: `GlossaryProvider` (in the root layout) owns one definition panel per page (a bottom sheet on phones). Terms are found by `src/lib/glossary.ts` (longest alias first, whole words, once per text) and become buttons in statements and prompts; option texts get a "Look up" chip row instead, since buttons can't nest. Tests wrap the runner in a `brief` provider that hides "when to use it".
+
+## Accounts and sync (optional; `src/lib/supabase/`, `src/lib/sync.ts`)
+
+Enabled when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are set; otherwise every account feature renders nothing. Setup: [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+
+- **Sign-in:** `/login` (Google, GitHub, emailed link) via `@supabase/ssr`; providers return to `/auth/callback`, which exchanges the code for a session cookie. `src/proxy.ts` refreshes sessions on page and API requests (static assets and the Python runtime are excluded).
+- **Sync:** progress stays local-first. When signed in, `sync.ts` checks the saved row's `updated_at` on sign-in, on returning to the tab and a few seconds after changes; if it changed, it downloads and merges (`merge.ts`), then uploads if anything is new. "Erase progress" records a reset that other devices honor. `tests/sync.test.ts` runs two simulated devices against one account.
+- **Data:** `supabase/migrations/0001_init.sql`. `learner_state` (one JSON row per user; users read and write only their own row) and `assessment_results` (users read theirs; only the server writes, via `/api/results`, after `verifyReceipt` checks the grading signature; one baseline and one final per account; a final must use the other form and come later; a receipt can be saved once). The policies were checked on Postgres 16 with a stand-in `auth` schema: another user can't read, overwrite or insert rows, and no browser can write a score.
 
 ## The coach (`src/lib/coach/`, `src/app/api/coach/`)
 
@@ -71,7 +88,7 @@ Guardrails, in layers: the model never sees reference solutions (only the crux a
 ## Before a paid launch
 
 - ~~Server-side grading for the baseline and final~~: done (see above).
-- **Accounts and sync.** Replace `src/lib/store.ts` with an API-backed store, keeping localStorage as an offline cache. Store baseline/final receipts server-side and verify them with `verifyReceipt` before honoring a guarantee claim.
+- ~~Accounts and sync~~: done (optional Supabase). Before launch: real SMTP for email links, the Google and GitHub OAuth apps, and checking guarantee claims against `assessment_results`.
 - **Set `CRUXLE_SIGNING_SECRET`** in the host's environment (production refuses to start tests without it).
 - **Shared rate limiting and abuse protection** for the coach routes.
 - **Analytics** for the funnel in [STRATEGY.md](STRATEGY.md).

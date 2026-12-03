@@ -8,9 +8,9 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const r = (await searchParams).r;
   const parsed = parseResultCode(r);
-  const score = parsed ? parsed.tiles.filter((t) => t !== "B").length : 0;
+  const score = parsed ? parsed.tiles.filter((t) => t === "G").length : 0;
   const title = parsed ? `Daily Crux #${parsed.number}: ${score}/${parsed.tiles.length}` : "Daily Crux";
-  const description = "Five coding problems you haven't seen. Pick the approach and the clue that gives it away. Two minutes, free, no account.";
+  const description = "One interview problem, no code: reason from brute force to the right tool in four steps. Two minutes, free, no account.";
   const image = `/api/og${parsed ? `?r=${encodeURIComponent(r as string)}` : ""}`;
   return {
     title,

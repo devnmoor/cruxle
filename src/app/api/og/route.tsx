@@ -10,7 +10,7 @@ const TILE = { G: "#1f9d6b", Y: "#f2c230", B: "#18233a" } as const;
 /** 1200x630 share image: a player's Daily Crux grid, or a generic card. */
 export async function GET(req: Request) {
   const parsed = parseResultCode(new URL(req.url).searchParams.get("r"));
-  const score = parsed ? parsed.tiles.filter((t) => t !== "B").length : null;
+  const score = parsed ? parsed.tiles.filter((t) => t === "G").length : null;
   const time = parsed ? `${Math.floor(parsed.seconds / 60)}:${String(parsed.seconds % 60).padStart(2, "0")}` : null;
   return new ImageResponse(
     (
@@ -43,14 +43,14 @@ export async function GET(req: Request) {
                 <div key={i} style={{ width: 112, height: 112, borderRadius: 14, background: TILE[t] }} />
               ))}
             </div>
-            <div style={{ display: "flex", fontSize: 34, color: "#4a5670" }}>{`Solved in ${time}. Can you spot the pattern?`}</div>
+            <div style={{ display: "flex", fontSize: 34, color: "#4a5670" }}>{`Brute force, budget, bottleneck, tool in ${time}. Can you?`}</div>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <div style={{ fontSize: 80, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05, maxWidth: 980 }}>
-              Every coding problem has one detail that gives it away.
+              Stop memorizing solutions. Learn to find them.
             </div>
-            <div style={{ fontSize: 36, color: "#4a5670" }}>Five problems a day. Find the clue in two minutes.</div>
+            <div style={{ fontSize: 36, color: "#4a5670" }}>One interview problem a day, reasoned out in four steps. Two minutes.</div>
           </div>
         )}
         <div style={{ display: "flex", fontSize: 30, color: "#4a5670" }}>Play today's Daily Crux: free, no account</div>
