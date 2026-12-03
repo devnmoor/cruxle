@@ -4,9 +4,10 @@
  * Runs tests one at a time with a time limit each; if a test runs over, the
  * worker is terminated and respawned, and the test is marked "timeout".
  */
-import type { BankTest, Problem, TestCategory } from "@/lib/bank";
+import type { BankTest, TestCategory } from "@/lib/bank";
 
-export type TestStatus = "passed" | "wrong" | "error" | "timeout";
+/** "ran" = executed, but the answer is checked by the server (baseline/final). */
+export type TestStatus = "passed" | "wrong" | "error" | "timeout" | "ran";
 
 export interface TestResult {
   id: number;
@@ -21,6 +22,7 @@ export interface TestResult {
   args?: unknown[];
   expected?: unknown;
   size?: string;
+  digest?: string; // sha256 of the output, for server grading
 }
 
 export interface LoadError {
@@ -131,7 +133,7 @@ class PythonRunner {
     }
   }
 
-  async run(problem: Problem, code: string, tests: BankTest[], onProgress?: (done: number, total: number) => void): Promise<RunReport> {
+  async run(problem: { fn: string }, code: string, tests: Pick<BankTest, "id" | "cat" | "visible" | "args" | "gen" | "size" | "expected" | "digest">[], onProgress?: (done: number, total: number) => void): Promise<RunReport> {
     const loadError = await this.ensureLoaded(code, problem.fn);
     if (loadError) return { loadError, results: [], allPassed: false };
     const results: TestResult[] = [];

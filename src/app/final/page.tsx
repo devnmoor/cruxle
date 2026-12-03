@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
-import { AssessmentRunner, type AssessmentOutcome } from "@/components/AssessmentRunner";
+import { ServerTest } from "@/components/ServerTest";
 import { AppHeader } from "@/components/ui";
-import { bank } from "@/lib/bank";
 import { effectiveBaseline, guaranteeStatus, GUARANTEE } from "@/lib/engine/guarantee";
 import { dateKey } from "@/lib/engine/rng";
-import { assessmentResult } from "@/lib/engine/scoring";
+import type { AssessmentResult } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
 
 export default function FinalPage() {
@@ -15,11 +14,9 @@ export default function FinalPage() {
   const today = dateKey();
   const g = guaranteeStatus(learner, today);
   const formId = learner.program.formOrder[1];
-  const form = bank.forms[formId];
   const eb = effectiveBaseline(learner);
 
-  function complete(o: AssessmentOutcome) {
-    const result = assessmentResult(formId, today, o.problems, o.spot);
+  function complete(result: AssessmentResult) {
     updateLearner((s) => ({ ...s, program: { ...s.program, final: result } }));
   }
 
@@ -54,12 +51,10 @@ export default function FinalPage() {
             </Link>
           </section>
         ) : (
-          <AssessmentRunner
+          <ServerTest
+            form={formId}
             title="Week 6 final test"
-            minutes={form.minutes}
-            spotIds={form.spot}
-            problemIds={form.problems}
-            onComplete={complete}
+            onGraded={complete}
             intro={<p>Same format as your baseline, with a different set of brand-new problems at matched difficulty.</p>}
           />
         )}

@@ -3,38 +3,51 @@
  * Locked test mode for the Day 1 baseline, weekly check-ins and the week-6 final:
  * timed, no hints, no pasting, hidden tests. Read-and-plan items come first,
  * then the coding problems, all on one clock.
+ *
+ * Content is passed in as objects. For the baseline and final it comes from the
+ * server when the clock starts (no answers included), and `remoteCheck` asks the
+ * server which tests passed; the caller grades the raw outcome.
  */
 import { useEffect, useRef, useState } from "react";
-import { problemById, spotById } from "@/lib/bank";
-import type { ProblemOutcome, SpotOutcome } from "@/lib/engine/scoring";
 import { useActiveTime } from "@/lib/useActiveTime";
-import { ProblemWorkspace, type WorkspaceResult } from "./ProblemWorkspace";
-import { SpotCard, type SpotResult } from "./SpotCard";
+import { ProblemWorkspace, type RemoteCheck, type WorkspaceProblem, type WorkspaceResult } from "./ProblemWorkspace";
+import { SpotCard, type SpotResult, type SpotView } from "./SpotCard";
 import { clock } from "./ui";
 
-export interface AssessmentOutcome {
-  problems: ProblemOutcome[];
-  spot: SpotOutcome[];
-  spotRaw: SpotResult[];
+export interface AssessmentRaw {
+  spot: SpotResult[];
   workspaces: { id: string; result: WorkspaceResult }[];
+}
+
+export interface AssessmentContent {
+  spot: SpotView[];
+  problems: WorkspaceProblem[];
+  minutes: number;
 }
 
 export function AssessmentRunner({
   title,
   intro,
-  spotIds,
-  problemIds,
-  minutes,
+  content,
+  minutesHint,
+  counts,
+  onStart,
+  remoteCheck,
   onComplete,
 }: {
   title: string;
   intro: React.ReactNode;
-  spotIds: string[];
-  problemIds: string[];
-  minutes: number;
-  onComplete: (o: AssessmentOutcome) => void;
+  /** Null until loaded; for server tests it's loaded by onStart. */
+  content: AssessmentContent | null;
+  minutesHint: number;
+  counts: { spot: number; problems: number };
+  /** Called when the learner starts the clock; resolve false to stay on the intro (it should show its own error). */
+  onStart?: () => Promise<boolean>;
+  remoteCheck?: RemoteCheck;
+  onComplete: (raw: AssessmentRaw) => void;
 }) {
   const [stage, setStage] = useState<"intro" | "spot" | "code" | "done">("intro");
+  const [starting, setStarting] = useState(false);
   const [i, setI] = useState(0);
   const [spot, setSpot] = useState<SpotResult[]>([]);
   const [work, setWork] = useState<{ id: string; result: WorkspaceResult }[]>([]);
@@ -48,6 +61,7 @@ export function AssessmentRunner({
     return () => clearInterval(t);
   }, []);
 
+  const minutes = content?.minutes ?? minutesHint;
   const remaining = deadline ? deadline - now : minutes * 60000;
   const timeUp = deadline !== null && remaining <= 0;
 
@@ -55,15 +69,7 @@ export function AssessmentRunner({
     if (completed.current) return;
     completed.current = true;
     setStage("done");
-    const problems: ProblemOutcome[] = problemIds.map((id) => {
-      const w = workRes.find((x) => x.id === id)?.result;
-      return { id, solved: !!w?.solved, passed: w?.testsPassed ?? 0, total: w?.testsTotal || problemById[id].tests.length };
-    });
-    const spotOut: SpotOutcome[] = spotIds.map((id) => {
-      const s = spotRes.find((x) => x.itemId === id);
-      return { patternCorrect: !!s && s.chosen === s.pattern, clueCorrect: !!s && s.clueCorrect };
-    });
-    onComplete({ problems, spot: spotOut, spotRaw: spotRes, workspaces: workRes });
+    onComplete({ spot: spotRes, workspaces: workRes });
   }
 
   // Out of time during the reading section: skip straight to scoring.
@@ -72,28 +78,30 @@ export function AssessmentRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp, stage]);
 
-  if (stage === "intro") {
+  async function start() {
+    setStarting(true);
+    const ok = onStart ? await onStart() : true;
+    setStarting(false);
+    if (!ok) return;
+    setDeadline(Date.now() + minutes * 60000);
+    setStage(counts.spot ? "spot" : "code");
+  }
+
+  if (stage === "intro" || !content) {
     return (
       <div className="mx-auto max-w-2xl space-y-5">
         <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
         <div className="space-y-3 text-[1.05rem] text-ink-2">{intro}</div>
         <ul className="list-disc space-y-1 pl-5 text-[1.05rem]">
           <li>
-            {minutes} minutes total: {spotIds.length} read-and-plan questions, then {problemIds.length} coding problem{problemIds.length > 1 ? "s" : ""} in Python.
+            {minutes} minutes total: {counts.spot} read-and-plan questions, then {counts.problems} coding problem{counts.problems > 1 ? "s" : ""} in Python.
           </li>
           <li>No hints, no coach, and pasting is turned off.</li>
           <li>Tests are hidden: you'll see how many pass, not the inputs.</li>
           <li>None of these problems ever appear in practice.</li>
         </ul>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setDeadline(Date.now() + minutes * 60000);
-            setStage(spotIds.length ? "spot" : "code");
-          }}
-        >
-          Start the clock
+        <button type="button" className="btn btn-primary" onClick={start} disabled={starting}>
+          {starting ? "Loading the test" : "Start the clock"}
         </button>
       </div>
     );
@@ -111,7 +119,7 @@ export function AssessmentRunner({
   );
 
   if (stage === "spot") {
-    const item = spotById[spotIds[i]];
+    const item = content.spot[i];
     return (
       <div className="mx-auto max-w-3xl">
         {header}
@@ -121,12 +129,12 @@ export function AssessmentRunner({
           item={item}
           mode="test"
           index={i}
-          total={spotIds.length}
+          total={content.spot.length}
           onDone={(r) => {
             const next = [...spot, r];
             setSpot(next);
-            if (i + 1 < spotIds.length) setI(i + 1);
-            else if (problemIds.length) {
+            if (i + 1 < content.spot.length) setI(i + 1);
+            else if (content.problems.length) {
               setI(0);
               setStage("code");
             } else finish(next, work);
@@ -136,12 +144,12 @@ export function AssessmentRunner({
     );
   }
 
-  const problem = problemById[problemIds[i]];
+  const problem = content.problems[i];
   return (
     <div>
       {header}
       <p className="mb-4 text-sm text-ink-2">
-        Problem {i + 1} of {problemIds.length}
+        Problem {i + 1} of {content.problems.length}
       </p>
       <ProblemWorkspace
         key={problem.id}
@@ -149,10 +157,11 @@ export function AssessmentRunner({
         mode="locked"
         remainingMs={Math.max(0, remaining)}
         forceFinish={timeUp}
+        remoteCheck={remoteCheck}
         onFinish={(r) => {
           const next = [...work, { id: problem.id, result: r }];
           setWork(next);
-          if (i + 1 < problemIds.length && !timeUp) setI(i + 1);
+          if (i + 1 < content.problems.length && !timeUp) setI(i + 1);
           else finish(spot, next);
         }}
       />

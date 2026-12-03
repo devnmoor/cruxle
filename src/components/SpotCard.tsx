@@ -8,10 +8,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { patternById, type PatternId, type SpotItem } from "@/lib/bank";
 import { PatternPicker } from "./PatternPicker";
 
+/**
+ * What the card needs to show an item. Practice items carry their answer
+ * (pattern + clue); server-graded test items only carry tappable phrases.
+ */
+export type SpotView = Pick<SpotItem, "id" | "statement"> &
+  Partial<Pick<SpotItem, "pattern" | "clue" | "decoys" | "why">> & { phrases?: string[] };
+
 export interface SpotResult {
   itemId: string;
-  pattern: PatternId;
+  pattern: PatternId | null; // null when the answer is only known to the server
   chosen: PatternId;
+  cluePicked: string;
   clueCorrect: boolean;
   ms: number;
 }
@@ -52,7 +60,7 @@ export function SpotCard({
   onDone,
   nextLabel = "Next",
 }: {
-  item: SpotItem;
+  item: SpotView;
   mode?: "learn" | "test";
   index?: number;
   total?: number;
@@ -71,12 +79,13 @@ export function SpotCard({
     setClue(null);
   }, [item.id]);
 
-  // Shuffle phrase order deterministically so the clue isn't always first.
-  const phrases = useMemo(() => [item.clue, ...item.decoys], [item]);
+  const phrases = useMemo(() => item.phrases ?? [item.clue!, ...(item.decoys ?? [])], [item]);
   const segs = useMemo(() => segments(item.statement, phrases), [item.statement, phrases]);
-  const revealed = mode === "learn" && clue !== null;
+  const revealed = mode === "learn" && clue !== null && !!item.pattern;
   const result: SpotResult | null =
-    chosen && clue !== null ? { itemId: item.id, pattern: item.pattern, chosen, clueCorrect: clue === item.clue, ms } : null;
+    chosen && clue !== null
+      ? { itemId: item.id, pattern: item.pattern ?? null, chosen, cluePicked: clue, clueCorrect: !!item.clue && clue === item.clue, ms }
+      : null;
 
   useEffect(() => {
     if (revealed) nextRef.current?.focus();
@@ -92,7 +101,7 @@ export function SpotCard({
     if (!chosen || clue !== null) return;
     setClue(phrase);
     if (mode === "test") {
-      onDone({ itemId: item.id, pattern: item.pattern, chosen, clueCorrect: phrase === item.clue, ms });
+      onDone({ itemId: item.id, pattern: item.pattern ?? null, chosen, cluePicked: phrase, clueCorrect: !!item.clue && phrase === item.clue, ms });
     }
   }
 
@@ -149,14 +158,14 @@ export function SpotCard({
 
       {revealed && result && (
         <div className="space-y-4">
-          <PatternPicker value={chosen} onChange={() => {}} correct={item.pattern} disabled />
+          <PatternPicker value={chosen} onChange={() => {}} correct={item.pattern!} disabled />
           <div className={`rounded-lg px-4 py-3.5 ${right ? "bg-right-wash" : "bg-wrong-wash"}`}>
             <p className="font-bold">
               {right
                 ? result.clueCorrect
                   ? "Right approach, and you found the clue."
                   : "Right approach. The highlighted detail is the real giveaway."
-                : `This one is ${patternById[item.pattern].name.toLowerCase()}.`}
+                : `This one is ${patternById[item.pattern!].name.toLowerCase()}.`}
             </p>
             <p className="mt-1 text-ink-2">{item.why}</p>
           </div>

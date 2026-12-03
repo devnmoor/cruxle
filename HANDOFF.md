@@ -1,39 +1,41 @@
 # Cruxle: handoff
 
-_Last updated: 2026-12-02 21:35 ET (final update of session 1, written at ~94% usage)._
+_Last updated: 2026-12-02 23:35 ET (session 1, part 2). Kept current at every milestone so work can resume from here at any time._
 
 ## Where things stand
 
 | Area | Status |
 |---|---|
-| Problem bank (`content/`) | **Done.** 54 original problems (48 practice in 24 families of 2 siblings, 6 held-out for baseline/final), 88 Spot the pattern items (64 practice, 24 held-out), 40 warm-up questions. All validated. |
-| Content build + validator (`scripts/build_bank.py`) | **Done.** Writes `src/content/bank.json` and `tests/fixtures/reference-solutions.json`. Takes about 100 s (brute-force timeouts are intentional). |
-| In-browser Python judge (`public/runner/`) | **Done, tested.** All 54 reference solutions pass through `harness.py` in Pyodide (tests/harness.test.ts). Slowest test is about 0.7 s; limits are 4 s normal / 8 s large. |
-| Adaptive engine (`src/lib/engine/`) | **Done, 36 unit tests pass** (tests/engine.test.ts). |
-| Configs | Done: `package.json`, `tsconfig.json`, `vitest.config.ts`, `next.config.ts`, `postcss.config.mjs`, `.gitignore`, `.env.example`. |
-| UI (Next.js 16 App Router) | **Built; `next build` passes.** Pages: `/` landing with live demo, `/daily`, `/today`, `/session`, `/start` (onboarding + baseline), `/checkin`, `/final`, `/progress`, `/guarantee`. **Verified end to end in headless Chrome**: landing demo, Daily Crux, full session with a real in-browser Pyodide run (boot + first run 2.4 s), debrief, progress, and the locked baseline (paste blocked; O(n^2) code times out and the worker respawns). No console errors. |
-| AI coach API routes | **Done.** `/api/coach/{hint,debrief,diagnose}` with guardrails + offline fallbacks (`src/lib/coach/`). |
-| Docs | **Done.** README.md, docs/CONCEPT.md (Nora's original), STRATEGY.md, ARCHITECTURE.md, CONTENT_GUIDE.md, PILOT_PLAN.md. CI: .github/workflows/ci.yml (content:check, typecheck, tests, build). All four CI steps pass locally. |
-| GitHub | **Blocked on Nora.** The container's GitHub token is invalid and the browser pane isn't signed in. Nora was asked to create an empty **private** repo `devnmoor/cruxle` (no README/.gitignore/license). Then: `add_repo(owner="devnmoor", repo="cruxle", access="push")` and push `main`. |
+| GitHub | `devnmoor/cruxle` on `main` (CI green). Part-2 work is on branch **`integrity-and-sharing`**: merge it on GitHub. Nora chose to make the repo **private** (Settings > General > Danger Zone > Change visibility) because held-out tests are in the repo. |
+| Problem bank (`content/`) | 54 original problems (48 practice in 24 sibling families, 6 held out), 88 spot items (64 practice, 24 held out), 40 warm-ups. Validated by `scripts/build_bank.py` (about 100 s). Output is split: `src/content/bank.json` (practice, client) and `src/server/heldout.json` (server only). |
+| Judge (`public/runner/`) | Pyodide in a module worker. Tests with no answer attached return `ran` + an output hash for server grading. |
+| Engine (`src/lib/engine/`) | BKT, FSRS (ts-fsrs), diagnosis, planner, scoring, guarantee, daily (+ share codes), insights, activity. |
+| Server grading (`src/server/assessment.ts`, `/api/assessment/{start,check,grade}`) | **Done this session.** HMAC-signed expiring tokens, answer-free content at clock start, hash checking, signed score receipts. Production requires `CRUXLE_SIGNING_SECRET`. Verified: no held-out title or id appears in `.next/static`. |
+| Growth | **Done this session.** `/daily?r=<code>` links unfurl as an image of the player's grid (`/api/og`); web manifest + PNG icons (installable app); site-wide share image. |
+| UI | `/`, `/daily`, `/today`, `/session`, `/start`, `/checkin`, `/final`, `/progress`, `/guarantee`. |
+| Coach | `/api/coach/{hint,debrief,diagnose}`, guarded, with fallbacks. |
+| Tests | 100 passing: engine (36), Pyodide judge on every reference solution plus end-to-end server grading of both forms, and server grading (tamper, expiry, partial credit, receipts). Typecheck and `next build` clean. |
+| Browser checks (headless Chrome, scripts in `/home/claude/e2e/`, not in repo) | Practice session, Daily + share link + preview image + manifest, and the server-graded baseline (paste blocked; O(n^2) solution stopped at the time limit; server score 33.6). No console errors. |
 
 ## Next steps, in order
 
-1. **Push to GitHub.** Code is committed locally in the session workspace at `/home/claude/cruxle` (branch `main`). If `devnmoor/cruxle` exists (empty, private): `add_repo(owner="devnmoor", repo="cruxle", access="push")`, then `git remote add origin https://github.com/devnmoor/cruxle.git && git push -u origin main`. If the session workspace is gone, ask Claude to rebuild from this HANDOFF or download the zip if one was sent.
-2. Save docs/STRATEGY.md to the Claude Project "Cruxle" as a project doc.
-3. Phase 1 work from docs/STRATEGY.md: accounts + server-side grading of held-out tests, analytics, then the CMU pilot (docs/PILOT_PLAN.md).
-4. Nice-to-haves noticed during testing: Daily Crux share image (OG), club codes/leaderboards, a "stay sharp" mode after week 6, turning off line wrapping in the code editor on wide screens.
+1. **Nora:** merge `integrity-and-sharing` on GitHub; make the repo private.
+2. Deploy (Vercel): set `CRUXLE_SIGNING_SECRET` (`openssl rand -hex 32`), `NEXT_PUBLIC_SITE_URL`, and optionally `ANTHROPIC_API_KEY`.
+3. Phase 1 remaining (docs/STRATEGY.md): accounts and sync (store receipts server-side and verify with `verifyReceipt`), analytics, a feedback button. Then the CMU pilot (docs/PILOT_PLAN.md).
+4. Phase 2: club codes and leaderboards, a Discord bot for the daily, reminders, and growing the daily pool toward a year of items.
+5. Small polish noticed: the share image uses the default font (Satori can't read the woff2 Atkinson files; add a TTF to use the brand font); the code editor wraps long lines.
 
 ## Key decisions (and why)
 
-- **Python runs in the browser (Pyodide 314, self-hosted from `public/pyodide/`, copied at `postinstall`).** No code-execution servers, so the cost per user is about zero: essential for "millions of users". Server-side re-grading of the baseline/final is a pre-launch item (client grading can be tampered with).
-- **Local-first learner state** (localStorage) so the MVP needs no backend; the engine is pure functions so it can move server-side when accounts and payments arrive.
-- **Expected outputs for large/hidden tests are sha256 digests** of canonical JSON, and large inputs are generated in the browser from short expressions with a version-independent RNG (`cruxgen.py`). This keeps the bundle small and avoids shipping answers.
-- **Every problem has a reference solution and an independent brute force;** the build checks they agree on all tests plus 300 random inputs, and that the brute force times out on large tests (that's what makes "correct but too slow" detectable).
-- **Baseline/final forms A and B are counterbalanced** (random order per learner).
-- **Daily Crux is the growth engine:** a free, no-signup, Wordle-style daily of 5 unlabeled problems with an emoji share grid.
+- **Python runs in the browser** (Pyodide, self-hosted from `public/pyodide/`, copied at `postinstall`): no code-execution servers, about zero cost per user. The server never runs learner code, even for graded tests; it only compares output hashes.
+- **Local-first learner state** (localStorage); the engine is pure functions, ready to move server-side.
+- **Large/hidden expected outputs are hashes** of canonical JSON; large inputs are generated from short expressions with a version-independent RNG (`cruxgen.py`).
+- **Reference + independent brute force for every problem;** they must agree on all tests and 300 random inputs, and the brute force must time out on large tests (that makes "too slow" detectable).
+- **Counterbalanced baseline/final forms** (random A→B or B→A per learner).
+- **Daily Crux is the growth engine:** free, no sign-up, shareable grid with a preview image.
 
 ## Known caveats
 
-- `PATTERN_WEIGHT` in `scoring.ts` and the guarantee thresholds in `guarantee.ts` are placeholders to set from pilot data.
-- Held-out assessment statements currently ship in `bank.json`; before launch, serve them from the server only when a test starts.
-- `as-bfs-lock` has no large test; the brute force for it is a relaxation and may time out in the build (only a warning).
+- `PATTERN_WEIGHT` (scoring.ts) and the thresholds in `GUARANTEE` (guarantee.ts) are placeholders until pilot data.
+- Results still live in the learner's browser until accounts exist; receipts make the baseline/final scores tamper-evident once they're synced.
+- `as-bfs-lock` has no large test (the state space is fixed at 10,000).

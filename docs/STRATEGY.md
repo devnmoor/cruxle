@@ -84,7 +84,7 @@ Hypotheses to test, not decisions:
 
 **Phase 0, done (this repo).** A working MVP: Daily Crux, the full 20-minute session, plan-first coding with a 4-rung hint ladder and a guarded AI coach, mistake diagnosis, BKT skill map, FSRS reviews with siblings, weekly check-ins, a locked baseline/final with counterbalanced forms, the guarantee tracker, and a learning-habits report. It has 48 practice problems in 24 sibling families, 6 held-out problems, 88 spot items and 40 warm-up questions across 8 patterns, all machine-verified.
 
-**Phase 1, pilot (spring 2027).** Accounts and sync (Postgres with an auth provider), server-side grading for the baseline and final, product analytics, and a feedback button. Run the CMU pilot in [PILOT_PLAN.md](PILOT_PLAN.md).
+**Phase 1, pilot (spring 2027).** Done so far: server-side grading for the baseline and final (held-out tests never reach the browser bundle; signed score receipts), share-preview images for the Daily Crux, and an installable app. Still to do: accounts and sync (Postgres with an auth provider), product analytics, and a feedback button. Run the CMU pilot in [PILOT_PLAN.md](PILOT_PLAN.md).
 
 **Phase 2, public Daily Crux.** Share images, club codes and leaderboards, a Discord bot that posts the daily, installable PWA, reminders, and a launch on campus channels and developer communities. Grow the daily pool to a full year of items.
 

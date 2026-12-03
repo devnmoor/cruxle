@@ -80,6 +80,7 @@ export interface AssessmentResult {
   spotPatternCorrect: number;
   spotClueCorrect: number;
   spotTotal: number;
+  receipt?: string; // signed by the server for baseline/final
 }
 
 export interface CheckinResult {
