@@ -1,0 +1,127 @@
+"use client";
+import Link from "next/link";
+import { AppHeader } from "@/components/ui";
+import { SessionBar } from "@/components/SessionBar";
+import { MISTAKE_LABELS } from "@/lib/bank";
+import { currentStreak, guaranteeStatus, GUARANTEE } from "@/lib/engine/guarantee";
+import { topMistakes } from "@/lib/engine/insights";
+import { daysBetween, dateKey } from "@/lib/engine/rng";
+import { readiness } from "@/lib/engine/scoring";
+import { useHydrated, useLearner } from "@/lib/store";
+
+export default function TodayPage() {
+  const hydrated = useHydrated();
+  const learner = useLearner();
+  if (!hydrated) return <AppHeader />;
+
+  const today = dateKey();
+  const log = learner.days[today];
+  const minutes = Math.floor((log?.activeMs ?? 0) / 60000);
+  const streak = currentStreak(learner, today);
+  const ready = readiness(learner);
+  const g = guaranteeStatus(learner, today);
+  const lastUnseen = [learner.program.baseline?.date, ...learner.checkins.map((c) => c.date)].filter(Boolean).sort().pop();
+  const checkinDue = !!learner.program.baseline && !!lastUnseen && daysBetween(lastUnseen, today) >= 7 && !learner.program.final;
+  const mistakes = topMistakes(learner, new Date(Date.now() - 7 * 86400000).toISOString());
+
+  return (
+    <>
+      <AppHeader right={<span>{streak > 0 ? `${streak}-day streak` : "No streak yet"}</span>} />
+      <main className="mx-auto max-w-5xl space-y-8 px-5 pb-16 pt-8">
+        {!learner.program.baseline && (
+          <section className="rounded-lg bg-cobalt-wash px-5 py-5">
+            <h2 className="text-xl font-bold">Start with your baseline</h2>
+            <p className="max-w-[60ch] text-ink-2">
+              A 30-minute timed set of brand-new problems. It's your starting score, it tunes your first sessions, and it's the reference point for the guarantee.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Link href="/start" className="btn btn-primary">
+                Take the baseline
+              </Link>
+              <Link href="/session" className="btn btn-quiet">
+                Practice without it
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {checkinDue && (
+          <section className="rounded-lg bg-amber-wash px-5 py-4">
+            <h2 className="text-lg font-bold">Your weekly check-in is due</h2>
+            <p className="text-ink-2">15 minutes on problems you've never seen. It updates your Readiness Score, so you know whether you're improving or just busy.</p>
+            <Link href="/checkin" className="btn btn-primary mt-3">
+              Take the check-in
+            </Link>
+          </section>
+        )}
+
+        {g.finalUnlocked && !learner.program.final && (
+          <section className="rounded-lg bg-right-wash px-5 py-4">
+            <h2 className="text-lg font-bold">Week 6 is done. Your final test is unlocked.</h2>
+            <Link href="/final" className="btn btn-primary mt-3">
+              Take the final test
+            </Link>
+          </section>
+        )}
+
+        <section className="sheet-plain px-6 py-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h1 className="text-3xl font-extrabold tracking-tight">{log?.sessionDone ? "Today's session is done" : "Today's 20 minutes"}</h1>
+            <span className="text-ink-2">{minutes} active min today</span>
+          </div>
+          <div className="my-5">
+            <SessionBar showNotes done={log?.sessionDone ? ["warmup", "spot", "problem", "debrief"] : []} />
+          </div>
+          {log?.sessionDone ? (
+            <p className="text-ink-2">
+              Come back tomorrow for a new set. Want more today? Play the <Link className="font-semibold text-cobalt underline-offset-4 hover:underline" href="/daily">Daily Crux</Link>.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <Link href="/session" className="btn btn-primary">
+                Start today's session
+              </Link>
+              <Link href="/session?mode=busy" className="btn btn-quiet">
+                Busy day: 10 minutes, no coding
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="grid gap-4 sm:grid-cols-3">
+          <div className="sheet-plain px-5 py-4">
+            <p className="text-sm text-ink-2">Readiness Score</p>
+            <p className="text-3xl font-extrabold">{ready.score}</p>
+            <p className="text-sm text-ink-2">{ready.unseen === null ? "Capped at 60 until you've done a timed set" : "Updated by your weekly check-in"}</p>
+          </div>
+          <div className="sheet-plain px-5 py-4">
+            <p className="text-sm text-ink-2">Guarantee</p>
+            {g.enrolled ? (
+              <>
+                <p className="text-3xl font-extrabold">
+                  Day {g.day} of {GUARANTEE.programDays}
+                </p>
+                <p className={`text-sm ${g.onTrack ? "text-right" : "text-wrong"}`}>
+                  {g.onTrack ? `On track. ${g.repairsLeft} streak repairs left.` : `${g.missedDays} missed day${g.missedDays > 1 ? "s" : ""} not covered by a repair.`}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-ink-2">Starts when you take the baseline.</p>
+            )}
+          </div>
+          <div className="sheet-plain px-5 py-4">
+            <p className="text-sm text-ink-2">This week's top mistake</p>
+            {mistakes[0] ? (
+              <>
+                <p className="text-xl font-extrabold">{MISTAKE_LABELS[mistakes[0].mistake].label}</p>
+                <p className="text-sm text-ink-2">{mistakes[0].count} time{mistakes[0].count > 1 ? "s" : ""}. It's in your warm-ups.</p>
+              </>
+            ) : (
+              <p className="mt-1 text-ink-2">Nothing logged yet.</p>
+            )}
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}
