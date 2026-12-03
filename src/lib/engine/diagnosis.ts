@@ -55,7 +55,7 @@ export function autoDiagnose(s: AttemptSignals): Diagnosis {
   }
 
   if (s.toolVerdict === "no") {
-    reasons.push("The approach you picked before coding can't solve this problem.");
+    reasons.push("Your first pick for the approach couldn't solve this problem, so recognizing what it needs is the gap to close.");
     return { mistake: "wrong_pattern", source: "auto", reasons };
   }
 

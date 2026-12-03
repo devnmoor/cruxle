@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SpotCard, type SpotResult } from "@/components/SpotCard";
+import { ThinkingPath } from "@/components/ThinkingPath";
 import { AppHeader } from "@/components/ui";
-import { patternById, spotById } from "@/lib/bank";
-import { dailyItems, dailyNumber, dailyStats, formatClock, resultCode, shareText, tile, DAILY_SIZE } from "@/lib/engine/daily";
+import { problemById, STEP_LABELS } from "@/lib/bank";
+import { dailyNumber, dailyProblem, dailyScore, dailyStats, formatClock, resultCode, shareText, tile, DAILY_SIZE } from "@/lib/engine/daily";
 import { dateKey } from "@/lib/engine/rng";
-import { applySpotAnswer, type DailyResult } from "@/lib/engine/state";
+import { applyStepAnswer, stepAnswerFrom, type DailyResult } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
 
 export function DailyClient() {
@@ -26,9 +26,7 @@ export function DailyClient() {
 }
 
 function Game({ day }: { day: string }) {
-  const items = useMemo(() => dailyItems(day), [day]);
-  const [i, setI] = useState(0);
-  const answers = useRef<SpotResult[]>([]);
+  const problem = useMemo(() => dailyProblem(day), [day]);
   const started = useRef(Date.now());
   const [begun, setBegun] = useState(false);
 
@@ -40,14 +38,16 @@ function Game({ day }: { day: string }) {
     return (
       <section className="space-y-5">
         <h1 className="text-4xl font-extrabold tracking-tight">Daily Crux #{dailyNumber(day)}</h1>
-        <p className="max-w-[56ch] text-[1.1rem] text-ink-2">
-          Five problems you haven't seen, from five different topics. For each one, pick the approach and tap the detail that gave it away. No code, about two minutes. Everyone gets the same five today.
+        <p className="max-w-[58ch] text-[1.1rem] text-ink-2">
+          One interview problem, no code. Reason it out in four steps, the way strong candidates do out loud: the brute force, the running-time budget, the bottleneck,
+          and the tool that removes it. About two minutes. Everyone gets the same problem today.
         </p>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-[0.95rem]">
-          <span>{tile({ pattern: "heap", chosen: "heap", clueCorrect: true })} right approach and clue</span>
-          <span>{tile({ pattern: "heap", chosen: "heap", clueCorrect: false })} right approach</span>
-          <span>{tile({ pattern: "heap", chosen: "dp_1d", clueCorrect: false })} missed</span>
+          <span>{tile({ tries: 1 })} right first try</span>
+          <span>{tile({ tries: 2 })} second try</span>
+          <span>{tile({ tries: 3 })} more tries</span>
         </div>
+        <p className="text-[0.95rem] text-ink-2">Not sure what a term means? Tap it. Looking things up doesn't cost you anything.</p>
         <button className="btn btn-primary" onClick={() => setBegun(true)} autoFocus>
           Play
         </button>
@@ -56,24 +56,19 @@ function Game({ day }: { day: string }) {
   }
 
   return (
-    <SpotCard
-      key={items[i].id}
-      item={items[i]}
-      index={i}
-      total={items.length}
-      nextLabel={i + 1 < items.length ? "Next" : "See results"}
-      onDone={(r) => {
-        answers.current.push(r);
-        const at = new Date().toISOString();
-        updateLearner((s) => applySpotAnswer(s, { ...r, pattern: items[i].pattern, at, context: "daily", timerOn: true }));
-        if (i + 1 < items.length) {
-          setI(i + 1);
-          return;
-        }
+    <ThinkingPath
+      id={problem.id}
+      title={`Daily Crux #${dailyNumber(day)}`}
+      statement={problem.statement}
+      steps={problem.path!.steps}
+      doneLabel="See results"
+      onStep={(a) => updateLearner((s) => applyStepAnswer(s, stepAnswerFrom(problem, a, "daily", true)))}
+      onDone={(answers) => {
         const result: DailyResult = {
           date: day,
           number: dailyNumber(day),
-          answers: answers.current.map((a) => ({ itemId: a.itemId, pattern: spotById[a.itemId].pattern, chosen: a.chosen, clueCorrect: a.clueCorrect })),
+          problemId: problem.id,
+          answers: answers.map((a) => ({ step: a.step, tries: a.tries })),
           ms: Date.now() - started.current,
         };
         updateLearner((s) => ({ ...s, daily: { ...s.daily, [day]: result } }));
@@ -86,7 +81,8 @@ function Results({ result }: { result: DailyResult }) {
   const learner = useLearner();
   const stats = dailyStats(learner.daily, result.date);
   const [copied, setCopied] = useState(false);
-  const score = result.answers.filter((a) => a.chosen === a.pattern).length;
+  const score = dailyScore(result.answers);
+  const problem = problemById[result.problemId];
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? (typeof window !== "undefined" ? window.location.origin : "");
   // The ?r= code makes the link preview show this exact grid.
   const url = `${origin.replace(/^https?:\/\//, "")}/daily?r=${resultCode(result.number, result.answers, result.ms)}`;
@@ -134,11 +130,16 @@ function Results({ result }: { result: DailyResult }) {
         <ul className="mt-3 space-y-1 text-[0.95rem]">
           {result.answers.map((a, i) => (
             <li key={i}>
-              <span className="font-semibold">{i + 1}.</span> {patternById[a.pattern].name}
-              {a.chosen !== a.pattern && <span className="text-ink-2"> (you picked {patternById[a.chosen].name.toLowerCase()})</span>}
+              {tile(a)} <span className="font-semibold">{STEP_LABELS[a.step].label}</span>
+              <span className="text-ink-2">{a.tries <= 1 ? ": first try" : `: ${a.tries} tries`}</span>
             </li>
           ))}
         </ul>
+        {problem && (
+          <p className="mt-3 border-t border-rule pt-3 text-[0.95rem]">
+            <span className="font-semibold">The crux:</span> {problem.crux}
+          </p>
+        )}
         <button className="btn btn-primary mt-4" onClick={share}>
           {copied ? "Copied" : "Share result"}
         </button>
@@ -167,7 +168,9 @@ function Results({ result }: { result: DailyResult }) {
               .reverse()
               .map(({ n, s }) => (
                 <li key={s} className="flex items-center gap-2 text-sm">
-                  <span className="w-8 font-mono">{s}/5</span>
+                  <span className="w-8 font-mono">
+                    {s}/{DAILY_SIZE}
+                  </span>
                   <span className={`h-5 rounded-sm ${s === score ? "bg-cobalt" : "bg-ink-3"}`} style={{ width: `${Math.max(4, (n / max) * 100)}%` }} />
                   <span className="font-mono">{n}</span>
                 </li>
@@ -177,9 +180,10 @@ function Results({ result }: { result: DailyResult }) {
       </div>
 
       <div className="rounded-lg bg-cobalt-wash px-5 py-4">
-        <p className="text-lg font-bold">That was the first 2 minutes of a Cruxle session.</p>
+        <p className="text-lg font-bold">That's how a Cruxle session thinks.</p>
         <p className="text-ink-2">
-          The full 20 minutes adds a warm-up built from your own mistakes, one real problem with a coach that asks instead of tells, and a weekly report on where your thinking breaks.
+          The full 20 minutes adds a warm-up built from your own mistakes, more problems to reason through, one to actually code with a coach that asks instead of tells, and a
+          weekly report on which step of your thinking breaks. The help fades as you get better, until you do all four steps on your own.
         </p>
         <Link href={learner.program.baseline ? "/today" : "/start"} className="btn btn-primary mt-3">
           {learner.program.baseline ? "Go to today's session" : "Take the 30-minute baseline"}

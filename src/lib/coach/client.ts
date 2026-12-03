@@ -17,7 +17,7 @@ export async function coachHint(args: {
   problemId: string;
   code: string;
   plan: string;
-  declaredPattern: string | null;
+  approach: string | null;
   hintsUsed: number;
   results: string;
   question: string;
@@ -41,7 +41,7 @@ export async function coachDiagnose(args: {
   problemId: string;
   code: string;
   plan: string;
-  declaredPattern: string | null;
+  approach: string | null;
   results: string;
 }): Promise<{ mistake: MistakeType; confidence: number; explanation: string } | null> {
   const r = await post<{ mistake: MistakeType | null; confidence: number; explanation: string }>("/api/coach/diagnose", args);

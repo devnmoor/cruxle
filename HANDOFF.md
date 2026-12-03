@@ -1,15 +1,15 @@
 # Cruxle: handoff
 
-_Last updated: 2026-12-03 13:40 ET. Kept current at every milestone so work can resume from here at any time._
+_Last updated: 2026-12-03 12:26 ET (milestone 3 done). Kept current at every milestone so work can resume from here at any time._
 
 ## IN PROGRESS: thinking-path rebuild (branch `thinking-path`)
 
 Nora's feedback (2026-12-03): the 8-label "Spot the pattern" quiz is confusing, feels like simplified LeetCode rather than training, marks valid answers wrong (e.g. binary search for 3-sum counting), and there's no sign-up. Decisions she made: **full rebuild** around the thinking path, **inline definitions** for every algorithm/structure term in problems and options, **Supabase** for sign-up; "do what you think is best" otherwise.
 
-Plan (milestones, each committed + pushed to `thinking-path`). Content lives in `content/paths/*.py` (authoring helper `P` in `scripts/paths.py`), `content/glossary.py`, `content/heldout_items.py`; spot items were deleted. The app code (engine/UI) still references the old spot items until milestones 2-3 land, so the branch doesn't build in between.
+Plan (milestones, each committed + pushed to `thinking-path`). Content lives in `content/paths/*.py` (authoring helper `P` in `scripts/paths.py`), `content/glossary.py`, `content/heldout_items.py`; spot items were deleted. The branch builds and tests clean as of milestone 3.
 1. ✅ DONE (commit on `thinking-path`). Content: every practice problem gets a `path` (brute force + cost, budget auto-computed from the input size n, bottleneck, tools with several correct answers + feedback on every option); `content/glossary.py` (~35 terms, aliases, short definition, when to use, example); held-out approach items replace held-out spot items.
 2. ✅ DONE. Engine: step skills (`step:brute|budget|bottleneck`), scaffold level per pattern from mastery (guided → lighter → independent), sessions = warm-up, 2 quick thinking paths (no code), one problem (path + code), debrief; Daily Crux = one problem's path with 4 tiles; check-ins/assessments use approach items.
-3. UI: `ThinkingPath` component replaces `SpotCard`; tappable glossary terms + `/toolbox` page; first-visit walkthrough; update landing/today/progress.
+3. ✅ DONE. UI: `src/components/ThinkingPath.tsx` (learn mode: retries with feedback, then every tool option with verdict + running time; test mode: one pick, no feedback) replaces SpotCard/PatternPicker everywhere (session "Think it through", main problem via `ProblemPlan.tsx` with fading help, Daily Crux, check-in, baseline/final). Tappable definitions: `Glossary.tsx` (one panel per page, bottom sheet on phones; `brief` mode in tests hides "when to use it"), `RichText terms`, "Look up" chips for option terms, `/toolbox` page with search and the budget table. First-visit walkthrough on `/today`, landing hero demo is a real path (Ledger Check), progress has "Thinking habits" + help level per pattern. Typecheck, 105 tests, `next build` and a headless-Chrome walk (`/home/claude/e2e/walk_paths.py`) all clean.
 4. Supabase: `@supabase/ssr` auth (Google, GitHub, email), `src/proxy.ts` session refresh (Next 16 uses proxy.ts), `learner_state` sync with merge, `assessment_results` with RLS, `/login`, `docs/SUPABASE_SETUP.md`. App stays local-only when env vars are missing.
 5. Tests, build, browser walkthrough, docs, push.
 

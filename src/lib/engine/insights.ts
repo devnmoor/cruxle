@@ -88,7 +88,7 @@ function fading(log: StepAnswer[]): Insight | null {
   };
 }
 
-/** "You spot DP fine but your base cases are wrong" vs. "you don't notice when a heap would help". */
+/** "You reason your way to DP fine but your base cases are wrong" vs. "you don't notice when a heap would help". */
 export function skillSentences(state: LearnerState): { pattern: PatternId; sentence: string; recognize: number; implement: number; mistake?: MistakeType }[] {
   return PATTERN_IDS.map((p) => {
     const r = skill(state, `recognize:${p}`);

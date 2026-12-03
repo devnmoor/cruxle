@@ -4,8 +4,8 @@
  */
 export const STAGES = [
   { id: "warmup", label: "Warm-up", minutes: 3, note: "Fix yesterday's mistakes" },
-  { id: "spot", label: "Spot the pattern", minutes: 5, note: "Read, don't code" },
-  { id: "problem", label: "One real problem", minutes: 10, note: "Plan first, then code" },
+  { id: "think", label: "Think it through", minutes: 5, note: "Reason out 2 problems, no code" },
+  { id: "problem", label: "One real problem", minutes: 10, note: "Plan it, then code it" },
   { id: "debrief", label: "Debrief", minutes: 2, note: "Name the insight" },
 ] as const;
 

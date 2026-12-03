@@ -2,29 +2,31 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { ProblemWorkspace, type WorkspaceResult } from "@/components/ProblemWorkspace";
+import { ProblemPlan } from "@/components/ProblemPlan";
+import { ProblemWorkspace, type ApproachPlan, type WorkspaceResult } from "@/components/ProblemWorkspace";
 import { SessionBar, type StageId } from "@/components/SessionBar";
-import { SpotCard, type SpotResult } from "@/components/SpotCard";
+import { ThinkingPath } from "@/components/ThinkingPath";
 import { AppHeader, Pre } from "@/components/ui";
 import { WarmupCard } from "@/components/WarmupCard";
-import { MISTAKE_LABELS, MISTAKES, patternById, problemById, spotById, type MistakeType } from "@/lib/bank";
+import { MISTAKE_LABELS, MISTAKES, patternById, problemById, STEP_LABELS, type MistakeType } from "@/lib/bank";
 import { coachDebrief, coachDiagnose } from "@/lib/coach/client";
 import type { DebriefScore } from "@/lib/engine/debrief";
 import { diagnose, type Diagnosis } from "@/lib/engine/diagnosis";
 import { currentStreak } from "@/lib/engine/guarantee";
-import { buildSessionPlan, type SessionPlan } from "@/lib/engine/planner";
+import { buildSessionPlan, scaffoldLevel, type ScaffoldLevel, type SessionPlan } from "@/lib/engine/planner";
 import { dateKey } from "@/lib/engine/rng";
 import {
   applyAttempt,
   applyDebrief,
-  applySpotAnswer,
+  applyStepAnswer,
+  stepAnswerFrom,
   markSessionDone,
   newId,
   pickPitfall,
   resolveWarmup,
-  scheduleSpotBlock,
+  schedulePathBlock,
   type AttemptRecord,
-  type SpotAnswer,
+  type StepAnswer,
 } from "@/lib/engine/state";
 import { getLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
 import { useActiveTime } from "@/lib/useActiveTime";
@@ -62,17 +64,25 @@ function Session() {
 
 function SessionFlow({ plan }: { plan: SessionPlan }) {
   const learner = useLearner();
-  const stages: StageId[] = plan.mode === "busy" ? ["warmup", "spot"] : ["warmup", "spot", "problem", "debrief"];
-  const first: Stage = plan.warmup.length ? "warmup" : "spot";
+  const stages: StageId[] = plan.mode === "busy" ? ["warmup", "think"] : ["warmup", "think", "problem", "debrief"];
+  const first: Stage = plan.warmup.length ? "warmup" : "think";
   const [stage, setStage] = useState<Stage>(first);
   const [wi, setWi] = useState(0);
-  const [si, setSi] = useState(0);
-  const spotAnswers = useRef<SpotAnswer[]>([]);
+  const [qi, setQi] = useState(0);
+  const stepAnswers = useRef<StepAnswer[]>([]);
+  const [approach, setApproach] = useState<ApproachPlan | null>(null);
+  // Fixed for the session, so the help level doesn't shift mid-problem.
+  const [level] = useState<ScaffoldLevel>(() => (plan.problem ? scaffoldLevel(getLearner(), problemById[plan.problem.problemId].pattern) : 0));
   const [attempt, setAttempt] = useState<AttemptRecord | null>(null);
   const [diag, setDiag] = useState<Diagnosis & { explanation?: string } | null>(null);
   const [lastWork, setLastWork] = useState<WorkspaceResult | null>(null);
   const [finishing, setFinishing] = useState(false);
   useActiveTime(stage !== "summary");
+
+  // Each new problem or stage starts at the top, not wherever the last one was scrolled to.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [stage, qi, approach]);
 
   const done = stages.slice(0, Math.max(0, stages.indexOf(stage as StageId))) as StageId[];
   const timerOn = learner.settings.timer;
@@ -95,13 +105,13 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
     const coach =
       !r.solved && r.codeChanged
         ? await Promise.race([
-            coachDiagnose({ problemId: p.id, code: r.code, plan: r.plan, declaredPattern: r.declaredPattern, results: r.resultsSummary }),
+            coachDiagnose({ problemId: p.id, code: r.code, plan: r.plan, approach: approach?.tool ?? null, results: r.resultsSummary }),
             new Promise<null>((res) => setTimeout(() => res(null), 8000)),
           ])
         : null;
     const d = diagnose({
       pattern: p.pattern,
-      declaredPattern: r.declaredPattern,
+      toolVerdict: r.toolVerdict,
       solved: r.solved,
       hintsUsed: r.hintsUsed,
       codeChanged: r.codeChanged,
@@ -119,7 +129,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
       context: "session",
       startedAt: new Date(now.getTime() - r.ms).toISOString(),
       endedAt: now.toISOString(),
-      declaredPattern: r.declaredPattern,
+      toolVerdict: r.toolVerdict,
       plan: r.plan,
       hintsUsed: r.hintsUsed,
       runs: r.runs,
@@ -166,36 +176,66 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
           </section>
         )}
 
-        {stage === "spot" && (
-          <section className="mx-auto max-w-3xl" aria-label="Spot the pattern">
-            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">Spot the pattern</h1>
-            <p className="mb-5 text-ink-2">Mixed topics, no labels. Read it, pick the approach, then tap the detail that told you.</p>
-            <SpotCard
-              key={plan.spot[si]}
-              item={spotById[plan.spot[si]]}
-              index={si}
-              total={plan.spot.length}
-              onDone={(r: SpotResult) => {
-                const ans: SpotAnswer = { ...r, pattern: spotById[r.itemId].pattern, at: new Date().toISOString(), context: "session", timerOn };
-                spotAnswers.current.push(ans);
-                updateLearner((s) => applySpotAnswer(s, ans));
-                if (si + 1 < plan.spot.length) setSi(si + 1);
+        {stage === "think" && plan.quick[qi] && (
+          <section className="mx-auto max-w-3xl" aria-label="Think it through">
+            <ThinkingPath
+              key={plan.quick[qi]}
+              id={plan.quick[qi]}
+              statement={problemById[plan.quick[qi]].statement}
+              steps={problemById[plan.quick[qi]].path!.steps}
+              doneLabel={qi + 1 < plan.quick.length ? "Next problem" : "Done"}
+              header={
+                <div>
+                  <h1 className="text-2xl font-extrabold tracking-tight">
+                    Think it through <span className="font-normal text-ink-2">{qi + 1} of {plan.quick.length}</span>
+                  </h1>
+                  <p className="text-ink-2">No code. Reason it out the way you would out loud in an interview: brute force, budget, bottleneck, then the tool. Tap any underlined term for a definition.</p>
+                </div>
+              }
+              onStep={(a) => {
+                const ans = stepAnswerFrom(problemById[plan.quick[qi]], a, "session", timerOn);
+                stepAnswers.current.push(ans);
+                updateLearner((s) => applyStepAnswer(s, ans));
+              }}
+              onDone={() => {
+                if (qi + 1 < plan.quick.length) setQi(qi + 1);
                 else {
-                  updateLearner((s) => scheduleSpotBlock(s, spotAnswers.current, new Date()));
-                  nextAfter("spot");
+                  updateLearner((s) => schedulePathBlock(s, stepAnswers.current.filter((x) => plan.quick.includes(x.problemId)), new Date()));
+                  nextAfter("think");
                 }
               }}
             />
           </section>
         )}
 
+        {stage === "think" && plan.quick.length === 0 && (
+          <section className="mx-auto max-w-2xl">
+            <p className="text-lg">No thinking paths left to show today.</p>
+            <button className="btn btn-primary mt-4" onClick={() => nextAfter("think")}>
+              Continue
+            </button>
+          </section>
+        )}
+
         {stage === "problem" && plan.problem && (
           <section aria-label="One real problem">
-            <p className="mb-4 max-w-3xl text-ink-2">{plan.problem.why}</p>
+            {!approach && <p className="mx-auto mb-4 max-w-3xl text-ink-2">{plan.problem.why}</p>}
             {finishing ? (
               <p className="text-ink-2">Looking at where your thinking went...</p>
+            ) : !approach ? (
+              <ProblemPlan
+                problem={problemById[plan.problem.problemId]}
+                level={level}
+                onReady={(ap, answers) => {
+                  const p = problemById[plan.problem!.problemId];
+                  const logged = answers.map((a) => stepAnswerFrom(p, a, "session", timerOn));
+                  stepAnswers.current.push(...logged);
+                  updateLearner((s) => logged.reduce(applyStepAnswer, s));
+                  setApproach(ap);
+                }}
+              />
             ) : (
-              <ProblemWorkspace problem={problemById[plan.problem.problemId]} mode="practice" timerOn={timerOn} onFinish={onProblemFinish} />
+              <ProblemWorkspace problem={problemById[plan.problem.problemId]} mode="practice" timerOn={timerOn} approach={approach} onFinish={onProblemFinish} />
             )}
           </section>
         )}
@@ -213,7 +253,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
           <Debrief attempt={attempt} diagnosis={diag} work={lastWork} onDone={finishSession} />
         )}
 
-        {stage === "summary" && <Summary plan={plan} answers={spotAnswers.current} attempt={attempt} />}
+        {stage === "summary" && <Summary plan={plan} answers={stepAnswers.current} attempt={attempt} />}
       </main>
     </>
   );
@@ -345,13 +385,17 @@ function Debrief({
   );
 }
 
-function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: SpotAnswer[]; attempt: AttemptRecord | null }) {
+function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepAnswer[]; attempt: AttemptRecord | null }) {
   const learner = useLearner();
   const today = dateKey();
   const minutes = Math.floor((learner.days[today]?.activeMs ?? 0) / 60000);
   const streak = currentStreak(learner, today);
-  const right = answers.filter((a) => a.chosen === a.pattern).length;
-  const missedPatterns = useMemo(() => [...new Set(answers.filter((a) => a.chosen !== a.pattern).map((a) => a.pattern))], [answers]);
+  const firstTry = answers.filter((a) => a.tries === 1).length;
+  const missedTools = useMemo(() => [...new Set(answers.filter((a) => a.step === "tool" && a.tries > 1).map((a) => a.pattern))], [answers]);
+  const weakStep = useMemo(() => {
+    const misses = (["brute", "budget", "bottleneck"] as const).map((k) => ({ k, n: answers.filter((a) => a.step === k && a.tries > 1).length }));
+    return misses.sort((a, b) => b.n - a.n)[0];
+  }, [answers]);
   return (
     <section className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Done for today.</h1>
@@ -365,14 +409,15 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: SpotA
           <dd className="text-2xl font-extrabold">{minutes} min</dd>
         </div>
         <div className="sheet-plain px-4 py-3">
-          <dt className="text-sm text-ink-2">Patterns spotted</dt>
+          <dt className="text-sm text-ink-2">Steps right first try</dt>
           <dd className="text-2xl font-extrabold">
-            {right}/{answers.length}
+            {firstTry}/{answers.length}
           </dd>
         </div>
       </dl>
       <ul className="list-disc space-y-1 pl-5 text-[1.05rem]">
-        {missedPatterns.length > 0 && <li>Tomorrow's Spot the pattern leans on {missedPatterns.map((p) => patternById[p].name.toLowerCase()).join(", ")}.</li>}
+        {weakStep && weakStep.n > 0 && <li>The step that cost you most today: {STEP_LABELS[weakStep.k].label.toLowerCase()}. {STEP_LABELS[weakStep.k].habit}.</li>}
+        {missedTools.length > 0 && <li>Tomorrow brings back {missedTools.map((p) => patternById[p].name.toLowerCase()).join(", ")} in a new problem.</li>}
         {attempt?.mistake && <li>Your "{MISTAKE_LABELS[attempt.mistake].short.toLowerCase()}" mistake comes back as tomorrow's warm-up.</li>}
         {attempt && <li>{problemById[attempt.problemId].title} returns as a sibling problem when it's due for review.</li>}
         {plan.mode === "busy" && <li>Busy-day sessions keep your streak. One a week counts toward the guarantee.</li>}

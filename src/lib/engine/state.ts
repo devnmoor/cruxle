@@ -164,6 +164,16 @@ export function applyStepAnswer(state: LearnerState, a: StepAnswer): LearnerStat
   return { ...state, skills, pathLog: [...state.pathLog, a].slice(-6000) };
 }
 
+/** One answered path step (from the ThinkingPath component) as a log entry. */
+export function stepAnswerFrom(
+  p: { id: string; pattern: PatternId },
+  a: { step: StepKind; tries: number; firstPick: number; verdict?: Verdict; ms: number },
+  context: Context,
+  timerOn: boolean,
+): StepAnswer {
+  return { problemId: p.id, pattern: p.pattern, step: a.step, tries: a.tries, firstPick: a.firstPick, verdict: a.verdict, ms: a.ms, at: new Date().toISOString(), context, timerOn };
+}
+
 /** After a block of paths, schedule each pattern's reasoning card once (FSRS). */
 export function schedulePathBlock(state: LearnerState, answers: StepAnswer[], now: Date): LearnerState {
   const byPattern = new Map<PatternId, { c: number; t: number }>();
@@ -201,10 +211,7 @@ export function applyAttempt(state: LearnerState, att: AttemptRecord, now: Date)
   const at = now.toISOString();
   // Implementation skill: solved with at most one nudge counts as success.
   let skills = bump(state, `implement:${att.pattern}`, att.solved && att.hintsUsed <= 1, at);
-  // Picking an approach before coding is also a recognition observation.
-  if (att.toolVerdict) {
-    skills = bump({ ...state, skills }, `recognize:${att.pattern}`, att.toolVerdict === "best" || att.toolVerdict === "ok", at);
-  }
+  // (Recognition from the plan before coding is recorded by its tool step, via applyStepAnswer.)
   // Mistake-type skills: every attempt is evidence for or against each habit.
   for (const m of MISTAKES) {
     skills = bump({ ...state, skills }, `avoid:${m}`, att.mistake !== m, at);

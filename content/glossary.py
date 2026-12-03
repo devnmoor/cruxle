@@ -189,3 +189,14 @@ GLOSSARY = [
       "Run your loop in your head on them before submitting; they cause most wrong answers.",
       "[], [5], [2, 2, 2], target at index 0"),
 ]
+
+# Sections for the toolbox page.
+_GROUPS = {
+    "Running time": ["big-o", "o-1", "o-log-n", "o-n", "o-n-log-n", "o-n2", "o-n3", "brute-force", "constraints"],
+    "Data structures": ["array", "hash-map", "hash-set", "stack", "queue", "heap", "graph", "grid"],
+    "Techniques": ["two-pointers", "sliding-window", "binary-search", "binary-search-answer", "bfs", "dfs", "multi-source-bfs",
+                   "connected-component", "dijkstra", "union-find", "prefix-sum", "sorting", "greedy", "intervals", "sweep-line",
+                   "dp", "recurrence", "memoization"],
+}
+for _t in GLOSSARY:
+    _t["group"] = next((g for g, ids in _GROUPS.items() if _t["id"] in ids), "Vocabulary")

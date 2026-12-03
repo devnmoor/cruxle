@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
+import { segmentTerms } from "@/lib/glossary";
+import { TermButton } from "./Glossary";
 
 /** Wordmark: the marker sits behind "crux", the part of the name that matters. */
 export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
@@ -13,32 +15,39 @@ export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
 const NAV = [
   { href: "/today", label: "Today" },
   { href: "/daily", label: "Daily Crux" },
+  { href: "/toolbox", label: "Toolbox" },
   { href: "/progress", label: "Progress" },
 ];
 
 export function AppHeader({ right }: { right?: ReactNode }) {
   return (
     <header className="border-b border-rule bg-paper/90 backdrop-blur sticky top-0 z-20">
-      <div className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-6 sm:px-5">
         <Link href="/" className="shrink-0">
           <Wordmark />
         </Link>
-        <nav className="flex gap-1 text-[0.95rem]" aria-label="Main">
+        <nav className="-mx-1 flex min-w-0 gap-0.5 overflow-x-auto text-[0.9rem] sm:gap-1 sm:text-[0.95rem]" aria-label="Main">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="rounded-md px-2.5 py-1.5 font-semibold text-ink-2 hover:bg-white hover:text-ink">
+            <Link key={n.href} href={n.href} className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 font-semibold text-ink-2 hover:bg-white hover:text-ink sm:px-2.5">
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3 text-sm text-ink-2">{right}</div>
+        <div className="ml-auto hidden shrink-0 items-center gap-3 text-sm text-ink-2 sm:flex">{right}</div>
       </div>
     </header>
   );
 }
 
-/** Tiny, safe renderer for problem statements: paragraphs, "- " bullets, `code`, **bold**, *italic*. */
-export function RichText({ text, className = "" }: { text: string; className?: string }) {
+/**
+ * Tiny, safe renderer for problem statements: paragraphs, "- " bullets, `code`,
+ * **bold**, *italic*. With `terms`, glossary terms become tappable definitions
+ * (each term once per text, never inside code).
+ */
+export function RichText({ text, className = "", terms = false }: { text: string; className?: string; terms?: boolean }) {
   const blocks = text.split(/\n{2,}/);
+  const linked = terms ? new Set<string>() : null;
+  const inline = (s: string) => renderInline(s, linked);
   return (
     <div className={`prose-problem ${className}`}>
       {blocks.map((block, i) => {
@@ -58,13 +67,25 @@ export function RichText({ text, className = "" }: { text: string; className?: s
   );
 }
 
-function inline(s: string): ReactNode {
+function renderInline(s: string, linked: Set<string> | null): ReactNode {
   const parts = s.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  const plain = (t: string) =>
+    linked
+      ? segmentTerms(t, linked).map((seg, j) =>
+          seg.term ? (
+            <TermButton key={j} term={seg.term}>
+              {seg.text}
+            </TermButton>
+          ) : (
+            <Fragment key={j}>{seg.text}</Fragment>
+          ),
+        )
+      : t;
   return parts.map((part, i) => {
     if (part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>;
-    return <Fragment key={i}>{part}</Fragment>;
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{plain(part.slice(2, -2))}</strong>;
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={i}>{plain(part.slice(1, -1))}</em>;
+    return <Fragment key={i}>{plain(part)}</Fragment>;
   });
 }
 

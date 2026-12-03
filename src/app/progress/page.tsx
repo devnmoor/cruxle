@@ -2,13 +2,28 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AppHeader, Meter } from "@/components/ui";
-import { MISTAKE_LABELS, MISTAKES, patternById } from "@/lib/bank";
+import { MISTAKE_LABELS, MISTAKES, patternById, PATTERN_IDS, STEP_KINDS, STEP_LABELS } from "@/lib/bank";
 import { guaranteeStatus, repairDay, type DayStatus } from "@/lib/engine/guarantee";
 import { learningInsights, skillSentences, topMistakes } from "@/lib/engine/insights";
+import { scaffoldLevel } from "@/lib/engine/planner";
 import { dateKey, parseDateKey } from "@/lib/engine/rng";
 import { readiness } from "@/lib/engine/scoring";
-import { skill } from "@/lib/engine/state";
+import { skill, type LearnerState } from "@/lib/engine/state";
 import { exportLearner, importLearner, resetLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
+
+const LEVEL_LABEL = ["Guided", "Lighter help", "On your own"] as const;
+
+/** Each thinking step as a habit: the BKT estimate for brute/budget/bottleneck, and recognition across practiced patterns for the tool. */
+function stepHabits(s: LearnerState) {
+  return STEP_KINDS.map((k) => {
+    if (k !== "tool") {
+      const sk = skill(s, `step:${k}`);
+      return { k, value: sk.pL, n: sk.n };
+    }
+    const seen = PATTERN_IDS.map((p) => skill(s, `recognize:${p}`)).filter((x) => x.n > 0);
+    return { k, value: seen.length ? seen.reduce((a, x) => a + x.pL, 0) / seen.length : skill(s, "recognize:heap").pL, n: seen.reduce((a, x) => a + x.n, 0) };
+  });
+}
 
 const DAY_STYLE: Record<DayStatus, string> = {
   qualified: "bg-ink",
@@ -39,6 +54,8 @@ export default function ProgressPage() {
     ...(learner.program.final ? [{ label: "Final", date: learner.program.final.date, score: learner.program.final.score }] : []),
   ];
   const sessionsDone = Object.values(learner.days).filter((d) => d.sessionDone).length;
+  const pathsWalked = new Set(learner.pathLog.map((a) => a.problemId)).size;
+  const habits = stepHabits(learner);
 
   function download() {
     const blob = new Blob([exportLearner()], { type: "application/json" });
@@ -64,7 +81,7 @@ export default function ProgressPage() {
                 : "Half of this comes from your latest timed set of brand-new problems; the rest from your practice."}
             </p>
             <p className="mt-3 text-ink-2">
-              {sessionsDone} session{sessionsDone === 1 ? "" : "s"} done, {learner.attempts.length} problem{learner.attempts.length === 1 ? "" : "s"} attempted, {learner.spotLog.length} problems read.
+              {sessionsDone} session{sessionsDone === 1 ? "" : "s"} done, {learner.attempts.length} problem{learner.attempts.length === 1 ? "" : "s"} attempted, {pathsWalked} problem{pathsWalked === 1 ? "" : "s"} reasoned through.
             </p>
           </div>
           <div>
@@ -89,15 +106,37 @@ export default function ProgressPage() {
         </section>
 
         <section>
+          <h2 className="text-2xl font-extrabold tracking-tight">Thinking habits</h2>
+          <p className="max-w-[64ch] text-ink-2">The four steps you practice on every problem. These carry over to problems you've never seen, which is the point.</p>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {habits.map((h) => (
+              <li key={h.k} className="sheet-plain px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-bold">{STEP_LABELS[h.k].label}</span>
+                  <span className="text-sm text-ink-2">{h.n === 0 ? "not practiced yet" : `${Math.round(h.value * 100)}%`}</span>
+                </div>
+                <div className="mt-2">
+                  <Meter value={h.value} label={`${STEP_LABELS[h.k].label} habit`} />
+                </div>
+                <p className="mt-2 text-sm text-ink-2">{STEP_LABELS[h.k].habit}.</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
           <h2 className="text-2xl font-extrabold tracking-tight">Skill map</h2>
-          <p className="text-ink-2">Spotting a pattern and implementing it are different skills, so Cruxle tracks them separately.</p>
+          <p className="max-w-[64ch] text-ink-2">
+            Reasoning your way to an approach and coding it are different skills, so Cruxle tracks them separately. As you improve, the help on each pattern fades.
+          </p>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left">
+            <table className="w-full min-w-[720px] text-left">
               <thead>
                 <tr className="border-b border-rule text-sm text-ink-2">
                   <th className="py-2 pr-4 font-semibold">Pattern</th>
-                  <th className="py-2 pr-4 font-semibold">Spot it</th>
-                  <th className="py-2 pr-4 font-semibold">Solve it</th>
+                  <th className="py-2 pr-4 font-semibold">Reason to it</th>
+                  <th className="py-2 pr-4 font-semibold">Code it</th>
+                  <th className="py-2 pr-4 font-semibold">Help</th>
                   <th className="py-2 font-semibold">What Cruxle sees</th>
                 </tr>
               </thead>
@@ -109,11 +148,12 @@ export default function ProgressPage() {
                       {patternById[s.pattern].name}
                     </td>
                     <td className="w-32 py-4 pr-4">
-                      <Meter value={s.recognize} label={`Spot ${patternById[s.pattern].name}`} />
+                      <Meter value={s.recognize} label={`Reason to ${patternById[s.pattern].name}`} />
                     </td>
                     <td className="w-32 py-4 pr-4">
-                      <Meter value={s.implement} color="var(--color-ink)" label={`Solve ${patternById[s.pattern].name}`} />
+                      <Meter value={s.implement} color="var(--color-ink)" label={`Code ${patternById[s.pattern].name}`} />
                     </td>
+                    <td className="whitespace-nowrap py-3 pr-4 text-sm text-ink-2">{LEVEL_LABEL[scaffoldLevel(learner, s.pattern)]}</td>
                     <td className="py-3 text-[0.95rem]">{s.sentence}</td>
                   </tr>
                 ))}

@@ -96,6 +96,7 @@ export interface GlossaryTerm {
   when: string;
   example: string;
   cost: string;
+  group: "Running time" | "Data structures" | "Techniques" | "Vocabulary";
 }
 
 /** Client bank: practice content only. Held-out tests live in src/server/heldout.json. */
@@ -134,9 +135,9 @@ export const MISTAKE_LABELS: Record<MistakeType, { label: string; short: string;
     advice: "Before planning, underline every constraint word: strictly, at most, inclusive, distinct, sorted, can be negative.",
   },
   wrong_pattern: {
-    label: "Picked the wrong pattern",
-    short: "Wrong pattern",
-    advice: "Name the clue that justifies your approach before you code. If you can't point at it in the statement, keep looking.",
+    label: "Picked an approach that can't work",
+    short: "Wrong approach",
+    advice: "Before coding, say what the brute force wastes and which detail in the statement lets you skip it. If no detail backs your approach, keep looking.",
   },
   wrong_details: {
     label: "Right idea, wrong details",

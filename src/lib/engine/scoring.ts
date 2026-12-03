@@ -6,8 +6,8 @@
  *   75 points for coding: split evenly across the form's problems. A full solve
  *      earns the full share; a partial solve earns up to 40% of it, in proportion
  *      to tests passed (so "almost" counts, but much less than "done").
- *   25 points for read-it-and-plan-it items: per item, 75% for the right
- *      approach and 25% for the right clue.
+ *   25 points for read-it-and-plan-it items: per item, 40% for the right
+ *      running-time budget and 60% for an approach that works.
  */
 import { PATTERN_IDS, type PatternId } from "@/lib/bank";
 import { skill, type AssessmentResult, type LearnerState } from "./state";
@@ -24,22 +24,22 @@ export interface ApproachOutcome {
   toolCorrect: boolean;
 }
 
-export function unseenProblemScore(problems: ProblemOutcome[], spot: ApproachOutcome[]): number {
+export function unseenProblemScore(problems: ProblemOutcome[], items: ApproachOutcome[]): number {
   const codeShare = problems.length ? 75 / problems.length : 0;
   let code = 0;
   for (const p of problems) {
     if (p.solved) code += codeShare;
     else if (p.total > 0) code += codeShare * 0.4 * (p.passed / p.total);
   }
-  const spotShare = spot.length ? 25 / spot.length : 0;
+  const itemShare = items.length ? 25 / items.length : 0;
   let read = 0;
-  for (const s of spot) {
-    if (s.budgetCorrect) read += spotShare * 0.4;
-    if (s.toolCorrect) read += spotShare * 0.6;
+  for (const s of items) {
+    if (s.budgetCorrect) read += itemShare * 0.4;
+    if (s.toolCorrect) read += itemShare * 0.6;
   }
-  const total = (problems.length ? code : 0) + (spot.length ? read : 0);
-  // Scale if a section is missing (e.g. a spot-only check-in).
-  const max = (problems.length ? 75 : 0) + (spot.length ? 25 : 0);
+  const total = (problems.length ? code : 0) + (items.length ? read : 0);
+  // Scale if a section is missing (e.g. a check-in with no coding problem left).
+  const max = (problems.length ? 75 : 0) + (items.length ? 25 : 0);
   return max === 0 ? 0 : Math.round((total / max) * 1000) / 10;
 }
 
@@ -47,17 +47,17 @@ export function assessmentResult(
   form: "A" | "B",
   date: string,
   problems: ProblemOutcome[],
-  spot: ApproachOutcome[],
+  items: ApproachOutcome[],
 ): AssessmentResult {
   return {
     form,
     date,
-    score: unseenProblemScore(problems, spot),
+    score: unseenProblemScore(problems, items),
     solved: problems.filter((p) => p.solved).length,
     problems,
-    itemsBudgetCorrect: spot.filter((s) => s.budgetCorrect).length,
-    itemsToolCorrect: spot.filter((s) => s.toolCorrect).length,
-    itemsTotal: spot.length,
+    itemsBudgetCorrect: items.filter((s) => s.budgetCorrect).length,
+    itemsToolCorrect: items.filter((s) => s.toolCorrect).length,
+    itemsTotal: items.length,
   };
 }
 

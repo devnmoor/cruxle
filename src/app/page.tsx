@@ -24,6 +24,9 @@ export default function Home() {
           <Link href="/daily" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
             Daily Crux
           </Link>
+          <Link href="/toolbox" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
+            Toolbox
+          </Link>
           <Link href="/guarantee" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
             Guarantee
           </Link>
@@ -37,10 +40,11 @@ export default function Home() {
         <section className="mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:pt-14">
           <div className="max-w-xl">
             <h1 className="text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-display">
-              Every coding problem has one detail that gives it away.
+              Learn to solve the problems you haven't seen.
             </h1>
             <p className="mt-5 max-w-[46ch] text-[1.2rem] leading-relaxed text-ink-2">
-              Grinding hundreds of problems trains you to recognize problems you've seen. Interviews test the ones you haven't. Cruxle trains the step grinding skips: reading a new problem and finding its crux.
+              Grinding hundreds of problems trains you to recognize the ones you've seen. Interviews test the ones you haven't. Cruxle trains the reasoning that carries over: start
+              from brute force, read the limits, find the wasted work, and pick the tool that removes it.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/daily" className="btn btn-primary">
@@ -50,7 +54,7 @@ export default function Home() {
                 Start the 6-week program
               </Link>
             </div>
-            <p className="mt-3 text-sm text-ink-2">Two minutes, free, no account. Or try one right here.</p>
+            <p className="mt-3 text-sm text-ink-2">Two minutes, free, no account. Or try one right here. Tap any underlined term for a definition.</p>
           </div>
           <div aria-label="Try one problem">
             <HeroDemo />
@@ -59,22 +63,38 @@ export default function Home() {
 
         <section className="border-t border-rule bg-white">
           <div className="mx-auto max-w-6xl px-5 py-16">
-            <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight">Twenty minutes a day, always the same four steps</h2>
+            <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight">Twenty minutes a day</h2>
             <p className="mt-2 max-w-[60ch] text-lg text-ink-2">Short enough to keep doing, structured so each minute trains something grinding doesn't.</p>
             <div className="mt-8">
               <SessionBar showNotes />
             </div>
             <div className="mt-10 grid gap-8 md:grid-cols-2">
               <div>
-                <h3 className="text-lg font-bold">Mixed and unlabeled, on purpose</h3>
+                <h3 className="text-lg font-bold">The same four steps, every problem</h3>
                 <p className="mt-1 text-ink-2">
-                  Most prep is organized by topic, so the chapter title tells you the answer before you've read the problem. Spot the pattern mixes every topic and labels nothing, because finding the pattern yourself is exactly what the interview tests.
+                  Brute force, budget, bottleneck, tool. It's how strong candidates talk through a problem they've never seen, and it works on any topic. Every wrong option explains
+                  itself, and when several approaches work, you see all of them with their running times.
                 </p>
               </div>
               <div>
-                <h3 className="text-lg font-bold">A coach that asks, never answers</h3>
+                <h3 className="text-lg font-bold">Help that fades</h3>
                 <p className="mt-1 text-ink-2">
-                  You explain your plan before you code. When you're stuck, a hint ladder gives the smallest nudge: a question, then the key observation, then the pattern, then pseudocode. The AI coach reads your code and replies with a question. It never writes the solution.
+                  On a new pattern you're guided through every step. As you get it, you write your own plan first and only check it. Once it's solid, you plan and code on your own,
+                  the way the interview will ask you to.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold">Mixed and unlabeled, on purpose</h3>
+                <p className="mt-1 text-ink-2">
+                  Most prep is organized by topic, so the chapter title gives the answer away before you've read the problem. Cruxle mixes every topic and labels nothing, because
+                  working out the approach yourself is exactly what the interview tests.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold">Every term one tap away, and a coach that asks</h3>
+                <p className="mt-1 text-ink-2">
+                  Forgot what a heap is or what O(n log n) means? Tap it for a plain definition, when to use it, and what it costs. When you're stuck coding, the AI coach reads your
+                  code and replies with a question. It never writes the solution.
                 </p>
               </div>
             </div>
@@ -109,7 +129,7 @@ export default function Home() {
                 <div key={p.id} className="sheet px-4 py-4">
                   <p className="text-sm text-ink-2">{i === 0 ? "Day 3" : "Day 9, review"}</p>
                   <p className="text-lg font-bold">{p.title}</p>
-                  <p className="mt-1 text-[0.95rem]">{p.statement.split("\n")[0].replace(/`/g, "")}</p>
+                  <p className="mt-1 text-[0.95rem]">{p.statement.split("\n")[0].replace(/[`*]/g, "")}</p>
                 </div>
               ))}
               <p className="text-[0.95rem] text-ink-2 sm:col-span-2">

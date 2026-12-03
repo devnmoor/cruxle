@@ -3,33 +3,42 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssessmentRunner, type AssessmentRaw } from "@/components/AssessmentRunner";
 import { AppHeader } from "@/components/ui";
-import { familyMembers, practiceProblems, practiceSpot, problemById, spotById } from "@/lib/bank";
+import { familyMembers, practiceProblems, problemById, type PatternId } from "@/lib/bank";
 import { maybeAdjustBaseline } from "@/lib/engine/guarantee";
 import { pSolve } from "@/lib/engine/planner";
 import { dateKey, seededShuffle } from "@/lib/engine/rng";
 import { unseenProblemScore } from "@/lib/engine/scoring";
-import { applyAttempt, applySpotAnswer, newId, type LearnerState } from "@/lib/engine/state";
+import { applyAttempt, applyStepAnswer, newId, stepAnswerFrom, type LearnerState } from "@/lib/engine/state";
 import { getLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
 
-/** Weekly check-in: 6 spot items and 1 coding problem the learner has never seen. */
-function pickCheckin(s: LearnerState, day: string): { spot: string[]; problems: string[] } {
-  const seenSpot = new Set(s.spotLog.map((a) => a.itemId));
-  const fresh = practiceSpot.filter((x) => !seenSpot.has(x.id));
-  const pool = fresh.length >= 6 ? fresh : practiceSpot;
-  const spot: string[] = [];
-  const used = new Set<string>();
-  for (const item of seededShuffle(pool, `checkin-${day}`)) {
-    if (used.has(item.pattern)) continue;
-    spot.push(item.id);
-    used.add(item.pattern);
-    if (spot.length === 6) break;
-  }
+const ITEMS = 4;
+const ITEM_STEPS = new Set(["budget", "tool"]);
+
+/**
+ * Weekly check-in: 4 problems to plan (budget and tool, no code) and 1 to code,
+ * all new to the learner: never coded, and never walked as a thinking path.
+ */
+function pickCheckin(s: LearnerState, day: string): { items: string[]; problems: string[] } {
   const tried = new Set(s.attempts.map((a) => a.problemId));
   const untouched = practiceProblems.filter((p) => familyMembers(p.family).every((m) => !tried.has(m.id)));
   const candidates = untouched.length ? untouched : practiceProblems.filter((p) => !tried.has(p.id));
-  const best = [...candidates].sort((a, b) => Math.abs(pSolve(s, a) - 0.6) - Math.abs(pSolve(s, b) - 0.6))[0];
-  return { spot, problems: best ? [best.id] : [] };
+  const coding = [...candidates].sort((a, b) => Math.abs(pSolve(s, a) - 0.6) - Math.abs(pSolve(s, b) - 0.6))[0];
+
+  const walked = new Set(s.pathLog.map((a) => a.problemId));
+  const fresh = practiceProblems.filter((p) => !walked.has(p.id) && !tried.has(p.id) && p.id !== coding?.id);
+  const pool = fresh.length >= ITEMS ? fresh : practiceProblems.filter((p) => p.id !== coding?.id);
+  const items: string[] = [];
+  const used = new Set<PatternId>();
+  for (const p of seededShuffle(pool, `checkin-${day}`)) {
+    if (used.has(p.pattern)) continue;
+    items.push(p.id);
+    used.add(p.pattern);
+    if (items.length === ITEMS) break;
+  }
+  return { items, problems: coding ? [coding.id] : [] };
 }
+
+const itemSteps = (id: string) => problemById[id].path!.steps.filter((st) => ITEM_STEPS.has(st.kind));
 
 export default function CheckinPage() {
   const hydrated = useHydrated();
@@ -42,10 +51,11 @@ export default function CheckinPage() {
   function complete(raw: AssessmentRaw) {
     const today = dateKey();
     const o = {
-      spotRaw: raw.spot,
-      spot: plan!.spot.map((id) => {
-        const a = raw.spot.find((x) => x.itemId === id);
-        return { patternCorrect: !!a && a.chosen === spotById[id].pattern, clueCorrect: !!a && a.chosen === spotById[id].pattern && a.clueCorrect };
+      items: plan!.items.map((id) => {
+        const picks = raw.items.find((x) => x.id === id)?.picks ?? [];
+        const steps = itemSteps(id);
+        const right = (k: number) => typeof picks[k] === "number" && !!steps[k].options[picks[k]]?.ok;
+        return { id, picks, budgetCorrect: right(0), toolCorrect: right(1) };
       }),
       problems: plan!.problems.map((id) => {
         const w = raw.workspaces.find((x) => x.id === id)?.result;
@@ -53,12 +63,19 @@ export default function CheckinPage() {
       }),
       workspaces: raw.workspaces,
     };
-    const score = unseenProblemScore(o.problems, o.spot);
+    const score = unseenProblemScore(o.problems, o.items);
     const now = new Date();
     let adjusted = false;
     updateLearner((s) => {
       let next = s;
-      for (const r of o.spotRaw) next = applySpotAnswer(next, { ...r, pattern: spotById[r.itemId].pattern, at: now.toISOString(), context: "checkin", timerOn: true });
+      for (const it of o.items) {
+        const p = problemById[it.id];
+        itemSteps(it.id).forEach((st, k) => {
+          if (typeof it.picks[k] !== "number") return;
+          const ok = !!st.options[it.picks[k]]?.ok;
+          next = applyStepAnswer(next, stepAnswerFrom(p, { step: st.kind, tries: ok ? 1 : 2, firstPick: it.picks[k], verdict: st.kind === "tool" ? st.options[it.picks[k]]?.verdict : undefined, ms: 0 }, "checkin", true));
+        });
+      }
       for (const w of o.workspaces) {
         const p = practiceProblems.find((x) => x.id === w.id)!;
         next = applyAttempt(
@@ -66,15 +83,15 @@ export default function CheckinPage() {
           {
             id: newId("chk", now), problemId: p.id, family: p.family, pattern: p.pattern, context: "checkin",
             startedAt: new Date(now.getTime() - w.result.ms).toISOString(), endedAt: now.toISOString(),
-            declaredPattern: null, plan: "", hintsUsed: 0, runs: w.result.runs, submissions: w.result.submissions,
+            toolVerdict: null, plan: "", hintsUsed: 0, runs: w.result.runs, submissions: w.result.submissions,
             solved: w.result.solved, testsPassed: w.result.testsPassed, testsTotal: w.result.testsTotal,
             mistake: null, mistakeSource: "none", reasons: [], timerOn: true, ms: w.result.ms,
           },
           now,
         );
       }
-      const spotAcc = o.spot.length ? o.spot.filter((x) => x.patternCorrect).length / o.spot.length : 0;
-      next = { ...next, checkins: [...next.checkins, { date: today, score, spotAccuracy: spotAcc, problemId: plan!.problems[0], solved: o.problems.every((p) => p.solved) }] };
+      const acc = o.items.length ? o.items.filter((x) => x.toolCorrect).length / o.items.length : 0;
+      next = { ...next, checkins: [...next.checkins, { date: today, score, approachAccuracy: acc, problemId: plan!.problems[0], solved: o.problems.every((p) => p.solved) }] };
       const before = next.program.adjustedBaseline;
       next = maybeAdjustBaseline(next, score, today);
       adjusted = !before && !!next.program.adjustedBaseline;
@@ -92,9 +109,13 @@ export default function CheckinPage() {
         {!result ? (
           <AssessmentRunner
             title="Weekly check-in"
-            content={{ minutes: 15, spot: plan.spot.map((id) => spotById[id]), problems: plan.problems.map((id) => problemById[id]) }}
+            content={{
+              minutes: 15,
+              items: plan.items.map((id) => ({ id, statement: problemById[id].statement, steps: itemSteps(id) })),
+              problems: plan.problems.map((id) => problemById[id]),
+            }}
             minutesHint={15}
-            counts={{ spot: plan.spot.length, problems: plan.problems.length }}
+            counts={{ items: plan.items.length, problems: plan.problems.length }}
             onComplete={complete}
             intro={<p>Everything here is new to you. This is how Cruxle tells real improvement apart from feeling busy.</p>}
           />
