@@ -1,12 +1,13 @@
 /**
  * Builds today's session.
  *
- *  Warm-up (3 min)       1-2 questions built from your own recent mistakes
- *  Spot the pattern (5)  mixed, unlabeled problems from every topic, weighted to weak/due patterns
- *  One real problem (10) a review sibling if one is due, otherwise new, chosen near a 70% solve chance
- *  Debrief (2)           "the trick was ___"
+ *  Warm-up (3 min)          1-2 questions built from your own recent mistakes
+ *  Think it through (5)     2 thinking paths on other problems, no coding, mixed patterns
+ *  One real problem (10)    a review sibling if one is due, otherwise new, near a 70% solve
+ *                           chance; its path is scaffolded by your level in that pattern
+ *  Debrief (2)              "the trick was ___"
  *
- * "Busy day" mode (10 min) keeps the warm-up and a shorter spot block, no coding,
+ * "Busy day" mode (10 min) keeps the warm-up and three thinking paths, no coding,
  * so it works on a phone.
  */
 import {
@@ -14,15 +15,13 @@ import {
   familyMembers,
   PATTERN_IDS,
   practiceProblems,
-  practiceSpot,
   problemById,
   type PatternId,
   type Problem,
-  type SpotItem,
 } from "@/lib/bank";
 import { paramsFor, pCorrect } from "./bkt";
 import { dateKey, hashString, mulberry32, seededShuffle } from "./rng";
-import { dueKeys, retrievability } from "./scheduler";
+import { dueKeys } from "./scheduler";
 import { skill, type LearnerState, type WarmupItem } from "./state";
 
 export const TARGET_SOLVE_RATE = 0.7;
@@ -38,8 +37,23 @@ export interface SessionPlan {
   date: string;
   mode: "full" | "busy";
   warmup: WarmupItem[];
-  spot: string[];
+  quick: string[]; // problem ids for thinking paths without coding
   problem: PlannedProblem | null;
+}
+
+/**
+ * How much help the main problem's path gives, per pattern, faded by mastery:
+ *  0 guided      every step is multiple choice with feedback
+ *  1 lighter     write your approach first, then confirm budget and tool
+ *  2 independent write your approach, pick the tool, and code; steps only on request
+ */
+export type ScaffoldLevel = 0 | 1 | 2;
+export function scaffoldLevel(state: LearnerState, pattern: PatternId): ScaffoldLevel {
+  const rec = skill(state, `recognize:${pattern}`);
+  const impl = skill(state, `implement:${pattern}`);
+  if (rec.n < 2 || rec.pL < 0.55) return 0;
+  if (rec.pL >= 0.85 && impl.pL >= 0.6 && impl.n >= 2) return 2;
+  return 1;
 }
 
 /** Ability on the 1-5 difficulty scale, from implementation mastery (and a little recognition). */
@@ -118,51 +132,34 @@ function lastSeen(state: LearnerState, problemId: string): number {
 }
 
 /**
- * Pick spot items: interleaved across patterns, weighted toward patterns that are
- * weak (low recognition mastery) or due for review, never the same pattern twice
- * in a row, avoiding items seen in the last 10 days when possible.
+ * Pick problems for quick thinking paths: different patterns from each other and
+ * from the main problem, leaning to weak or due patterns, avoiding paths seen in
+ * the last week when possible.
  */
-export function chooseSpotItems(state: LearnerState, now: Date, count: number): string[] {
-  const recentCutoff = now.getTime() - 10 * 86400000;
-  const recent = new Set(state.spotLog.filter((a) => new Date(a.at).getTime() >= recentCutoff).map((a) => a.itemId));
-  const due = new Set(dueKeys(state.cards, now, "spot:").map((k) => k.slice(5)));
-  const weight = (p: PatternId) => {
-    const s = skill(state, `recognize:${p}`);
-    const pc = pCorrect(s, paramsFor(`recognize:${p}`));
-    let w = 0.4 + (1 - pc); // weaker -> more items
-    if (due.has(p)) w += 0.6;
-    const card = state.cards[`spot:${p}`];
-    if (card) w += 0.3 * (1 - retrievability(card, now));
-    return w;
-  };
-  const rand = mulberry32(hashString(`spot-${dateKey(now)}-${state.createdAt}-${state.spotLog.length}`));
-  const byPattern = new Map<PatternId, SpotItem[]>();
-  for (const p of PATTERN_IDS) {
-    const items = practiceSpot.filter((s) => s.pattern === p);
-    const fresh = items.filter((s) => !recent.has(s.id));
-    byPattern.set(p, seededShuffle(fresh.length ? fresh : items, `${p}-${rand()}`));
-  }
+export function chooseQuickPaths(state: LearnerState, now: Date, count: number, exclude: string[] = []): string[] {
+  const weekAgo = now.getTime() - 7 * 86400000;
+  const recent = new Set(state.pathLog.filter((a) => new Date(a.at).getTime() >= weekAgo).map((a) => a.problemId));
+  const due = new Set(dueKeys(state.cards, now, "reason:").map((k) => k.slice("reason:".length)));
+  const excludedPatterns = new Set(exclude.map((id) => problemById[id]?.pattern).filter(Boolean));
+  const rand = mulberry32(hashString(`quick-${dateKey(now)}-${state.createdAt}-${state.pathLog.length}`));
+  const scored = practiceProblems
+    .filter((p) => !exclude.includes(p.id))
+    .map((p) => {
+      const pc = pCorrect(skill(state, `recognize:${p.pattern}`), paramsFor(`recognize:${p.pattern}`));
+      let score = 1 - pc; // weaker patterns first
+      if (due.has(p.pattern)) score += 0.5;
+      if (recent.has(p.id)) score -= 1;
+      if (excludedPatterns.has(p.pattern)) score -= 0.4;
+      return { p, score: score + rand() * 0.3 };
+    })
+    .sort((a, b) => b.score - a.score);
   const out: string[] = [];
-  let prev: PatternId | null = null;
-  const used = new Map<PatternId, number>();
-  while (out.length < count) {
-    const options = PATTERN_IDS.filter((p) => p !== prev && (byPattern.get(p)?.length ?? 0) > 0);
-    if (options.length === 0) break;
-    // Diminishing weight for patterns already used this block keeps the mix broad.
-    const ws = options.map((p) => weight(p) / (1 + (used.get(p) ?? 0)));
-    let r = rand() * ws.reduce((a, b) => a + b, 0);
-    let pick = options[0];
-    for (let i = 0; i < options.length; i++) {
-      r -= ws[i];
-      if (r <= 0) {
-        pick = options[i];
-        break;
-      }
-    }
-    const item = byPattern.get(pick)!.shift()!;
-    out.push(item.id);
-    used.set(pick, (used.get(pick) ?? 0) + 1);
-    prev = pick;
+  const used = new Set<PatternId>();
+  for (const { p } of scored) {
+    if (used.has(p.pattern)) continue;
+    out.push(p.id);
+    used.add(p.pattern);
+    if (out.length === count) break;
   }
   return out;
 }
@@ -186,12 +183,13 @@ export function chooseWarmup(state: LearnerState, now: Date, count: number): War
 }
 
 export function buildSessionPlan(state: LearnerState, now: Date, mode: "full" | "busy" = "full"): SessionPlan {
+  const problem = mode === "busy" ? null : chooseProblem(state, now);
   return {
     date: dateKey(now),
     mode,
     warmup: chooseWarmup(state, now, mode === "busy" ? 1 : 2),
-    spot: chooseSpotItems(state, now, mode === "busy" ? 6 : 8),
-    problem: mode === "busy" ? null : chooseProblem(state, now),
+    quick: chooseQuickPaths(state, now, mode === "busy" ? 3 : 2, problem ? [problem.problemId] : []),
+    problem,
   };
 }
 

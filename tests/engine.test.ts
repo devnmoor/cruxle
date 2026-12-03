@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { bank, practiceProblems, problemById, PATTERN_IDS } from "@/lib/bank";
 import { activeDelta } from "@/lib/engine/activity";
 import { band, initial, PARAMS, update } from "@/lib/engine/bkt";
-import { dailyItems, dailyNumber, dailyStats, shareText } from "@/lib/engine/daily";
+import { dailyNumber, dailyProblem, dailyStats, resultCode, shareText } from "@/lib/engine/daily";
 import { scoreInsight } from "@/lib/engine/debrief";
 import { autoDiagnose, diagnose, type AttemptSignals } from "@/lib/engine/diagnosis";
 import { GUARANTEE, guaranteeStatus, maybeAdjustBaseline, repairDay, currentStreak } from "@/lib/engine/guarantee";
-import { buildSessionPlan, chooseProblem, cruxQuestion, pSolve } from "@/lib/engine/planner";
+import { buildSessionPlan, chooseProblem, cruxQuestion, pSolve, scaffoldLevel } from "@/lib/engine/planner";
 import { addDays, daysBetween } from "@/lib/engine/rng";
 import { assessmentResult, readiness, unseenProblemScore } from "@/lib/engine/scoring";
-import { applyAttempt, applyDebrief, applySpotAnswer, createLearner, resolveWarmup, type AttemptRecord, type LearnerState } from "@/lib/engine/state";
+import { applyAttempt, applyDebrief, applyStepAnswer, createLearner, migrate, resolveWarmup, type AttemptRecord, type LearnerState } from "@/lib/engine/state";
+import { segmentTerms } from "@/lib/glossary";
 
 const NOW = new Date("2026-12-02T15:00:00");
 
@@ -23,7 +24,7 @@ function attempt(overrides: Partial<AttemptRecord> = {}): AttemptRecord {
     context: "session",
     startedAt: NOW.toISOString(),
     endedAt: NOW.toISOString(),
-    declaredPattern: "two_pointers",
+    toolVerdict: "best",
     plan: "",
     hintsUsed: 0,
     runs: 2,
@@ -51,8 +52,34 @@ describe("bank", () => {
   });
   it("ships no held-out content to the client at all", () => {
     expect(bank.problems.every((q) => q.pool === "practice")).toBe(true);
-    expect(bank.spot.every((s) => s.pool === "practice" && !s.id.startsWith("as-"))).toBe(true);
     expect("forms" in bank).toBe(false);
+    expect("spot" in bank).toBe(false);
+  });
+  it("gives every practice problem a 4-step thinking path with several correct tools", () => {
+    for (const p of practiceProblems) {
+      expect(p.path!.steps.map((s) => s.kind)).toEqual(["brute", "budget", "bottleneck", "tool"]);
+      for (const st of p.path!.steps) {
+        expect(st.options.some((o) => o.ok)).toBe(true);
+        expect(st.options.some((o) => !o.ok)).toBe(true);
+        expect(st.options.every((o) => o.fb.length > 0)).toBe(true);
+      }
+      expect(p.path!.steps[1].options.filter((o) => o.ok)).toHaveLength(1); // budget has exactly one answer
+    }
+    const multi = practiceProblems.filter((p) => p.path!.steps[3].options.filter((o) => o.ok).length >= 2);
+    expect(multi.length).toBeGreaterThanOrEqual(40);
+  });
+});
+
+describe("glossary", () => {
+  it("links terms in text, once each, without matching inside words", () => {
+    const segs = segmentTerms("Use a hash map, then another hash map; a paragraph is not a graph.");
+    const linked = segs.filter((s) => s.term).map((s) => s.term!.id);
+    expect(linked).toEqual(["hash-map", "graph"]);
+    expect(segs.map((s) => s.text).join("")).toBe("Use a hash map, then another hash map; a paragraph is not a graph.");
+  });
+  it("finds Big-O labels and multi-word techniques", () => {
+    const ids = segmentTerms("Sort, then binary search: O(n log n) beats O(n²).").filter((s) => s.term).map((s) => s.term!.id);
+    expect(ids).toEqual(expect.arrayContaining(["binary-search", "o-n-log-n", "o-n2"]));
   });
 });
 
@@ -74,7 +101,7 @@ describe("BKT", () => {
 describe("diagnosis", () => {
   const base: AttemptSignals = {
     pattern: "sliding_window",
-    declaredPattern: "sliding_window",
+    toolVerdict: "best",
     solved: false,
     hintsUsed: 0,
     codeChanged: true,
@@ -94,8 +121,8 @@ describe("diagnosis", () => {
     const d = autoDiagnose({ ...base, lastOutcomes: [{ cat: "basic", status: "passed" }, { cat: "constraint", status: "wrong" }] });
     expect(d.mistake).toBe("misread");
   });
-  it("tags wrong pattern when the plan named another approach", () => {
-    const d = autoDiagnose({ ...base, declaredPattern: "hash_map", lastOutcomes: [{ cat: "basic", status: "wrong" }] });
+  it("tags wrong pattern when the approach picked before coding can't work", () => {
+    const d = autoDiagnose({ ...base, toolVerdict: "no", lastOutcomes: [{ cat: "basic", status: "wrong" }] });
     expect(d.mistake).toBe("wrong_pattern");
   });
   it("tags couldn't start when code never ran", () => {
@@ -139,25 +166,29 @@ describe("learner state", () => {
 });
 
 describe("planner", () => {
-  it("builds a full session with warm-up, interleaved spot items and a problem", () => {
+  it("builds a full session: warm-up, two quick paths on other patterns, and a problem", () => {
     const s = createLearner(NOW, "seed");
     const plan = buildSessionPlan(s, NOW);
     expect(plan.warmup.length).toBeGreaterThan(0);
-    expect(plan.spot.length).toBe(8);
-    for (let i = 1; i < plan.spot.length; i++) {
-      const a = bank.spot.find((x) => x.id === plan.spot[i - 1])!;
-      const b = bank.spot.find((x) => x.id === plan.spot[i])!;
-      expect(a.pattern).not.toBe(b.pattern);
-    }
-    expect(new Set(plan.spot.map((id) => bank.spot.find((x) => x.id === id)!.pattern)).size).toBeGreaterThanOrEqual(5);
-    expect(plan.spot.every((id) => !id.startsWith("as-"))).toBe(true);
+    expect(plan.quick).toHaveLength(2);
+    const pats = plan.quick.map((id) => problemById[id].pattern);
+    expect(new Set(pats).size).toBe(2);
     expect(plan.problem).not.toBeNull();
-    expect(problemById[plan.problem!.problemId].pool).toBe("practice");
+    expect(plan.quick).not.toContain(plan.problem!.problemId);
+    expect(pats).not.toContain(problemById[plan.problem!.problemId].pattern);
+  });
+  it("fades scaffolding as a pattern is mastered", () => {
+    let s = createLearner(NOW, "seed");
+    expect(scaffoldLevel(s, "heap")).toBe(0);
+    s = { ...s, skills: { ...s.skills, "recognize:heap": { pL: 0.7, n: 4, correct: 3 } } };
+    expect(scaffoldLevel(s, "heap")).toBe(1);
+    s = { ...s, skills: { ...s.skills, "recognize:heap": { pL: 0.9, n: 8, correct: 7 }, "implement:heap": { pL: 0.7, n: 3, correct: 2 } } };
+    expect(scaffoldLevel(s, "heap")).toBe(2);
   });
   it("busy-day sessions skip coding", () => {
     const plan = buildSessionPlan(createLearner(NOW, "x"), NOW, "busy");
     expect(plan.problem).toBeNull();
-    expect(plan.spot.length).toBe(6);
+    expect(plan.quick).toHaveLength(3);
   });
   it("targets about a 70% solve chance for a matched learner", () => {
     let s: LearnerState = createLearner(NOW, "seed");
@@ -182,9 +213,9 @@ describe("planner", () => {
 describe("scoring", () => {
   it("scores a perfect assessment 100 and an empty one 0", () => {
     const probs = [{ id: "x", solved: true, passed: 5, total: 5 }, { id: "y", solved: true, passed: 5, total: 5 }];
-    const spot = Array.from({ length: 4 }, () => ({ patternCorrect: true, clueCorrect: true }));
+    const spot = Array.from({ length: 4 }, () => ({ budgetCorrect: true, toolCorrect: true }));
     expect(unseenProblemScore(probs, spot)).toBe(100);
-    expect(unseenProblemScore(probs.map((p) => ({ ...p, solved: false, passed: 0 })), spot.map(() => ({ patternCorrect: false, clueCorrect: false })))).toBe(0);
+    expect(unseenProblemScore(probs.map((p) => ({ ...p, solved: false, passed: 0 })), spot.map(() => ({ budgetCorrect: false, toolCorrect: false })))).toBe(0);
   });
   it("gives partial credit but much less than a solve", () => {
     const partial = unseenProblemScore([{ id: "x", solved: false, passed: 4, total: 5 }], []);
@@ -204,7 +235,7 @@ describe("guarantee", () => {
     const s = createLearner(NOW, "g");
     return {
       ...s,
-      program: { ...s.program, startedOn: start, baseline: assessmentResult("A", start, [{ id: "p", solved: false, passed: 1, total: 5 }], [{ patternCorrect: true, clueCorrect: false }]) },
+      program: { ...s.program, startedOn: start, baseline: assessmentResult("A", start, [{ id: "p", solved: false, passed: 1, total: 5 }], [{ budgetCorrect: true, toolCorrect: false }]) },
     };
   }
   function practiced(s: LearnerState, days: number, minutes = 22): LearnerState {
@@ -259,26 +290,20 @@ describe("guarantee", () => {
 });
 
 describe("daily crux", () => {
-  it("is the same for everyone and uses 5 different patterns", () => {
-    const a = dailyItems("2026-12-02").map((x) => x.id);
-    const b = dailyItems("2026-12-02").map((x) => x.id);
-    expect(a).toEqual(b);
-    expect(new Set(dailyItems("2026-12-02").map((x) => x.pattern)).size).toBe(5);
-    expect(a.every((id) => !id.startsWith("as-"))).toBe(true);
-    expect(dailyItems("2026-12-03").map((x) => x.id)).not.toEqual(a);
+  it("is one problem's path, the same for everyone, cycling before repeating", () => {
+    expect(dailyProblem("2026-12-02").id).toBe(dailyProblem("2026-12-02").id);
+    const firstCycle = Array.from({ length: practiceProblems.length }, (_, i) => dailyProblem(addDays("2026-12-01", i)).id);
+    expect(new Set(firstCycle).size).toBe(practiceProblems.length);
   });
-  it("numbers puzzles from the epoch and formats a share grid", () => {
+  it("numbers puzzles from the epoch and formats a share grid from tries", () => {
     expect(dailyNumber("2026-12-01")).toBe(1);
-    const text = shareText("2026-12-02", [
-      { pattern: "heap", chosen: "heap", clueCorrect: true },
-      { pattern: "dp_1d", chosen: "dp_1d", clueCorrect: false },
-      { pattern: "bfs_dfs", chosen: "heap", clueCorrect: false },
-    ], 102000, "cruxle.app/daily");
-    expect(text).toBe("Cruxle #2 · 2/3 · 1:42\n🟩🟨⬛\ncruxle.app/daily");
+    const answers = [{ tries: 1 }, { tries: 2 }, { tries: 4 }, { tries: 1 }];
+    expect(shareText("2026-12-02", answers, 102000, "cruxle.app/daily")).toBe("Cruxle #2 · 2/4 · 1:42\n🟩🟨⬛🟩\ncruxle.app/daily");
+    expect(resultCode(2, answers, 102000)).toBe("2-GYBG-102");
   });
   it("tracks streaks across consecutive days", () => {
-    const r = (s: number) => ({ answers: Array.from({ length: 5 }, (_, i) => ({ pattern: "heap" as const, chosen: i < s ? ("heap" as const) : ("dp_1d" as const), clueCorrect: true })) });
-    const stats = dailyStats({ "2026-12-01": r(5), "2026-12-02": r(3), "2026-12-04": r(4) }, "2026-12-04");
+    const r = (first: number) => ({ answers: Array.from({ length: 4 }, (_, i) => ({ tries: i < first ? 1 : 2 })) });
+    const stats = dailyStats({ "2026-12-01": r(4), "2026-12-02": r(3), "2026-12-04": r(2) }, "2026-12-04");
     expect(stats).toMatchObject({ played: 3, streak: 1, maxStreak: 2, perfect: 1 });
     expect(stats.distribution[3]).toBe(1);
   });
@@ -307,9 +332,21 @@ describe("dates", () => {
     expect(daysBetween("2026-11-30", "2026-12-02")).toBe(2);
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
-  it("records spot answers into recognition skill", () => {
+  it("records tool steps into recognition and other steps into habits", () => {
     let s = createLearner(NOW, "s");
-    s = applySpotAnswer(s, { itemId: "sp-heap-1", pattern: "heap", chosen: "heap", clueCorrect: true, ms: 4000, at: NOW.toISOString(), context: "session", timerOn: true });
+    const base = { problemId: "heap-kth-a", pattern: "heap" as const, firstPick: 0, ms: 4000, at: NOW.toISOString(), context: "session" as const, timerOn: true };
+    s = applyStepAnswer(s, { ...base, step: "tool", tries: 1 });
+    s = applyStepAnswer(s, { ...base, step: "budget", tries: 3 });
     expect(s.skills["recognize:heap"]!.pL).toBeGreaterThan(PARAMS.recognize.pInit);
+    expect(s.skills["step:budget"]!.pL).toBeLessThan(PARAMS.step.pInit);
+    expect(s.pathLog).toHaveLength(2);
+  });
+  it("migrates v1 progress without losing attempts", () => {
+    const v1 = { ...createLearner(NOW, "m"), v: 1, spotLog: [{}], attempts: [{ ...attempt(), declaredPattern: "heap" }] };
+    const m = migrate(v1)!;
+    expect(m.v).toBe(2);
+    expect(m.attempts).toHaveLength(1);
+    expect(m.pathLog).toEqual([]);
+    expect("spotLog" in m).toBe(false);
   });
 });

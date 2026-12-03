@@ -19,12 +19,12 @@ export interface ProblemOutcome {
   total: number;
 }
 
-export interface SpotOutcome {
-  patternCorrect: boolean;
-  clueCorrect: boolean;
+export interface ApproachOutcome {
+  budgetCorrect: boolean;
+  toolCorrect: boolean;
 }
 
-export function unseenProblemScore(problems: ProblemOutcome[], spot: SpotOutcome[]): number {
+export function unseenProblemScore(problems: ProblemOutcome[], spot: ApproachOutcome[]): number {
   const codeShare = problems.length ? 75 / problems.length : 0;
   let code = 0;
   for (const p of problems) {
@@ -34,8 +34,8 @@ export function unseenProblemScore(problems: ProblemOutcome[], spot: SpotOutcome
   const spotShare = spot.length ? 25 / spot.length : 0;
   let read = 0;
   for (const s of spot) {
-    if (s.patternCorrect) read += spotShare * 0.75;
-    if (s.patternCorrect && s.clueCorrect) read += spotShare * 0.25;
+    if (s.budgetCorrect) read += spotShare * 0.4;
+    if (s.toolCorrect) read += spotShare * 0.6;
   }
   const total = (problems.length ? code : 0) + (spot.length ? read : 0);
   // Scale if a section is missing (e.g. a spot-only check-in).
@@ -47,7 +47,7 @@ export function assessmentResult(
   form: "A" | "B",
   date: string,
   problems: ProblemOutcome[],
-  spot: SpotOutcome[],
+  spot: ApproachOutcome[],
 ): AssessmentResult {
   return {
     form,
@@ -55,9 +55,9 @@ export function assessmentResult(
     score: unseenProblemScore(problems, spot),
     solved: problems.filter((p) => p.solved).length,
     problems,
-    spotPatternCorrect: spot.filter((s) => s.patternCorrect).length,
-    spotClueCorrect: spot.filter((s) => s.patternCorrect && s.clueCorrect).length,
-    spotTotal: spot.length,
+    itemsBudgetCorrect: spot.filter((s) => s.budgetCorrect).length,
+    itemsToolCorrect: spot.filter((s) => s.toolCorrect).length,
+    itemsTotal: spot.length,
   };
 }
 

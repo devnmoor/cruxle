@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { _expectedDigests, _formSpec, _spotKey, AssessmentError, checkRun, GRACE_MS, gradeForm, sign, startForm, verifyReceipt } from "@/server/assessment";
+import { _expectedDigests, _formSpec, _itemKey, AssessmentError, checkRun, GRACE_MS, gradeForm, sign, startForm, verifyReceipt } from "@/server/assessment";
 
 const NOW = Date.UTC(2026, 11, 3, 15, 0, 0);
 
@@ -8,12 +8,11 @@ describe("server-graded baseline/final", () => {
     const s = startForm("A", NOW);
     const json = JSON.stringify(s);
     expect(s.problems).toHaveLength(3);
-    expect(s.spot).toHaveLength(12);
-    expect(json).not.toMatch(/"digest"|"expected"|"pattern"|"clue"|"crux"|"hints"|"solution"/);
-    for (const item of s.spot) {
-      const key = _spotKey(item.id);
-      expect(item.phrases).toContain(key.clue);
-      expect(item.phrases.length).toBeGreaterThanOrEqual(3);
+    expect(s.items).toHaveLength(6);
+    expect(json).not.toMatch(/"digest"|"expected"|"pattern"|"clue"|"crux"|"hints"|"solution"|"ok"|"verdict"|"fb"|"cost"/);
+    for (const item of s.items) {
+      expect(item.steps.map((st) => st.kind)).toEqual(["budget", "tool"]);
+      expect(item.steps[1].options.length).toBeGreaterThanOrEqual(3);
     }
   });
 
@@ -30,26 +29,28 @@ describe("server-graded baseline/final", () => {
   it("scores a perfect form 100 with a verifiable receipt", () => {
     const s = startForm("A", NOW);
     const spec = _formSpec("A");
-    const spot = spec.spot.map((id) => ({ id, chosen: _spotKey(id).pattern, cluePicked: _spotKey(id).clue }));
+    const items = spec.items.map((id) => ({ id, picks: [_itemKey(id).budget, _itemKey(id).tools[0]] }));
     const problems = spec.problems.map((id) => ({ id, results: _expectedDigests(id) }));
-    const g = gradeForm(s.token, "2026-12-03", spot, problems, NOW + 20 * 60_000);
+    const g = gradeForm(s.token, "2026-12-03", items, problems, NOW + 20 * 60_000);
     expect(g.result.score).toBe(100);
     expect(g.result.solved).toBe(3);
     const r = verifyReceipt(g.receipt);
     expect(r).toMatchObject({ f: "A", score: 100, solved: 3, date: "2026-12-03" });
   });
 
-  it("gives partial credit and no credit for a right clue with the wrong pattern", () => {
+  it("accepts any fitting approach and gives partial credit", () => {
     const s = startForm("A", NOW);
     const spec = _formSpec("A");
-    const [first, ...rest] = spec.spot;
-    const other = _spotKey(first).pattern === "heap" ? "dp_1d" : "heap";
-    const spot = [{ id: first, chosen: other, cluePicked: _spotKey(first).clue }, ...rest.map((id) => ({ id, chosen: _spotKey(id).pattern, cluePicked: "nope" }))];
+    const [first, ...rest] = spec.items;
+    const items = [
+      { id: first, picks: [_itemKey(first).budget, _itemKey(first).wrongTool] },
+      ...rest.map((id) => ({ id, picks: [0 === _itemKey(id).budget ? 1 : 0, _itemKey(id).tools[_itemKey(id).tools.length - 1]] })),
+    ];
     const half = _expectedDigests(spec.problems[0]).map((d, i) => (i % 2 ? d : { id: d.id, digest: "x" }));
-    const g = gradeForm(s.token, "2026-12-03", spot, [{ id: spec.problems[0], results: half }], NOW);
+    const g = gradeForm(s.token, "2026-12-03", items, [{ id: spec.problems[0], results: half }], NOW);
     expect(g.result.solved).toBe(0);
-    expect(g.result.spotPatternCorrect).toBe(11);
-    expect(g.result.spotClueCorrect).toBe(0);
+    expect(g.result.itemsToolCorrect).toBe(5); // every fitting tool counts, not just the best
+    expect(g.result.itemsBudgetCorrect).toBe(1);
     expect(g.result.score).toBeGreaterThan(0);
     expect(g.result.score).toBeLessThan(30);
   });

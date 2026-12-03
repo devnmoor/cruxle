@@ -10,21 +10,26 @@ import {
   type MistakeType,
   type PatternId,
   type Pitfall,
+  type StepKind,
+  type Verdict,
 } from "@/lib/bank";
 import { initial, paramsFor, update, type BktState, type SkillId } from "./bkt";
 import type { Diagnosis } from "./diagnosis";
 import { hashString } from "./rng";
-import { gradeAttempt, gradeSpot, review, type SerializedCard } from "./scheduler";
+import { gradeAttempt, gradeBlock, review, type SerializedCard } from "./scheduler";
 
 export type Goal = "internship" | "new_grad" | "career_switch" | "staying_sharp";
 export type Context = "session" | "daily" | "checkin" | "assessment";
 
-export interface SpotAnswer {
-  itemId: string;
+/** One step of a thinking path: right on the first try or not, and how many tries it took. */
+export interface StepAnswer {
+  problemId: string;
   pattern: PatternId;
-  chosen: PatternId;
-  clueCorrect: boolean;
-  ms: number;
+  step: StepKind;
+  tries: number; // 1 = right first time
+  firstPick: number; // option index of the first pick
+  verdict?: Verdict; // tool step: verdict of the first pick
+  ms: number; // time to first pick
   at: string;
   context: Context;
   timerOn: boolean;
@@ -38,7 +43,7 @@ export interface AttemptRecord {
   context: Context;
   startedAt: string;
   endedAt: string;
-  declaredPattern: PatternId | null;
+  toolVerdict: Verdict | null; // the approach picked before coding
   plan: string;
   hintsUsed: number;
   runs: number;
@@ -77,16 +82,16 @@ export interface AssessmentResult {
   score: number; // 0-100 Unseen Problem Score
   solved: number;
   problems: { id: string; solved: boolean; passed: number; total: number }[];
-  spotPatternCorrect: number;
-  spotClueCorrect: number;
-  spotTotal: number;
+  itemsBudgetCorrect: number; // read-and-plan items: budget step right
+  itemsToolCorrect: number; // read-and-plan items: a fitting approach picked
+  itemsTotal: number;
   receipt?: string; // signed by the server for baseline/final
 }
 
 export interface CheckinResult {
   date: string;
   score: number;
-  spotAccuracy: number;
+  approachAccuracy: number;
   problemId?: string;
   solved: boolean;
 }
@@ -94,14 +99,16 @@ export interface CheckinResult {
 export interface DailyResult {
   date: string;
   number: number;
-  answers: { itemId: string; pattern: PatternId; chosen: PatternId; clueCorrect: boolean }[];
+  problemId: string;
+  answers: { step: StepKind; tries: number }[];
   ms: number;
 }
 
 export interface LearnerState {
-  v: 1;
+  v: 2;
   createdAt: string;
-  profile: { name?: string; goal?: Goal; interviewDate?: string; onboarded?: boolean };
+  updatedAt?: string;
+  profile: { name?: string; goal?: Goal; interviewDate?: string; onboarded?: boolean; walkthroughDone?: boolean };
   program: {
     startedOn?: string;
     formOrder: ["A", "B"] | ["B", "A"];
@@ -112,7 +119,7 @@ export interface LearnerState {
   skills: Partial<Record<SkillId, BktState>>;
   cards: Record<string, SerializedCard>;
   attempts: AttemptRecord[];
-  spotLog: SpotAnswer[];
+  pathLog: StepAnswer[];
   warmups: WarmupItem[];
   days: Record<string, DayLog>;
   repairsUsed: number;
@@ -123,14 +130,14 @@ export interface LearnerState {
 
 export function createLearner(now: Date, seed = String(now.getTime())): LearnerState {
   return {
-    v: 1,
+    v: 2,
     createdAt: now.toISOString(),
     profile: {},
     program: { formOrder: hashString(seed) % 2 === 0 ? ["A", "B"] : ["B", "A"] },
     skills: {},
     cards: {},
     attempts: [],
-    spotLog: [],
+    pathLog: [],
     warmups: [],
     days: {},
     repairsUsed: 0,
@@ -148,39 +155,55 @@ function bump(state: LearnerState, id: SkillId, correct: boolean, at: string): L
   return { ...state.skills, [id]: update(skill(state, id), correct, paramsFor(id), at) };
 }
 
-// ------------------------------------------------------------------ spot the pattern
+// ------------------------------------------------------------------ thinking paths
 
-export function applySpotAnswer(state: LearnerState, a: SpotAnswer): LearnerState {
-  // The daily game is a shared public puzzle; it counts toward recognition skill too.
-  const skills = bump(state, `recognize:${a.pattern}`, a.chosen === a.pattern, a.at);
-  return { ...state, skills, spotLog: [...state.spotLog, a].slice(-4000) };
+/** Record one step. The tool step trains recognize:<pattern>; the others train cross-pattern habits. */
+export function applyStepAnswer(state: LearnerState, a: StepAnswer): LearnerState {
+  const id: SkillId = a.step === "tool" ? `recognize:${a.pattern}` : `step:${a.step}`;
+  const skills = bump(state, id, a.tries === 1, a.at);
+  return { ...state, skills, pathLog: [...state.pathLog, a].slice(-6000) };
 }
 
-/** After a spot block, schedule each pattern's recognition card once. */
-export function scheduleSpotBlock(state: LearnerState, answers: SpotAnswer[], now: Date): LearnerState {
+/** After a block of paths, schedule each pattern's reasoning card once (FSRS). */
+export function schedulePathBlock(state: LearnerState, answers: StepAnswer[], now: Date): LearnerState {
   const byPattern = new Map<PatternId, { c: number; t: number }>();
   for (const a of answers) {
+    if (a.step !== "tool") continue;
     const s = byPattern.get(a.pattern) ?? { c: 0, t: 0 };
     s.t += 1;
-    s.c += a.chosen === a.pattern ? 1 : 0;
+    s.c += a.tries === 1 ? 1 : 0;
     byPattern.set(a.pattern, s);
   }
   let cards = state.cards;
-  for (const [p, s] of byPattern) cards = review(cards, `spot:${p}`, gradeSpot(s.c, s.t), now);
+  for (const [p, s] of byPattern) cards = review(cards, `reason:${p}`, gradeBlock(s.c, s.t), now);
   return { ...state, cards };
+}
+
+/** Upgrade saved progress from earlier versions (v1 had label-quiz answers). */
+export function migrate(raw: unknown): LearnerState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (r.v === 2) return { ...createLearner(new Date(String(r.createdAt))), ...(r as unknown as LearnerState) };
+  if (r.v === 1) {
+    const { spotLog: _spotLog, daily: _daily, ...rest } = r as Record<string, unknown>;
+    const attempts = ((rest.attempts as Record<string, unknown>[]) ?? []).map((a) => {
+      const { declaredPattern: _d, ...keep } = a;
+      return { ...keep, toolVerdict: null };
+    });
+    return { ...createLearner(new Date(String(r.createdAt))), ...(rest as object), attempts, v: 2, pathLog: [], daily: {} } as unknown as LearnerState;
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ coding attempts
 
 export function applyAttempt(state: LearnerState, att: AttemptRecord, now: Date): LearnerState {
   const at = now.toISOString();
-  let skills = state.skills;
-  const s1 = { ...state, skills };
   // Implementation skill: solved with at most one nudge counts as success.
-  skills = bump(s1, `implement:${att.pattern}`, att.solved && att.hintsUsed <= 1, at);
-  // The plan step is also a recognition observation.
-  if (att.declaredPattern) {
-    skills = bump({ ...state, skills }, `recognize:${att.pattern}`, att.declaredPattern === att.pattern, at);
+  let skills = bump(state, `implement:${att.pattern}`, att.solved && att.hintsUsed <= 1, at);
+  // Picking an approach before coding is also a recognition observation.
+  if (att.toolVerdict) {
+    skills = bump({ ...state, skills }, `recognize:${att.pattern}`, att.toolVerdict === "best" || att.toolVerdict === "ok", at);
   }
   // Mistake-type skills: every attempt is evidence for or against each habit.
   for (const m of MISTAKES) {

@@ -1,41 +1,36 @@
 /**
  * The Daily Crux: a free, 2-minute, shareable game. Everyone in the world gets
- * the same 5 unlabeled problems today; for each, pick the approach and the clue.
+ * the same problem today and walks its thinking path: brute force, budget,
+ * bottleneck, tool. Each step can be retried; the tile shows how many tries it took.
  * It's the top of the funnel, the habit hook, and the thing people share.
  */
-import { practiceSpot, type PatternId, type SpotItem } from "@/lib/bank";
+import { practiceProblems, type Problem, type StepKind } from "@/lib/bank";
 import { daysBetween, seededShuffle } from "./rng";
 
 export const DAILY_EPOCH = "2026-12-01";
-export const DAILY_SIZE = 5;
+export const DAILY_SIZE = 4;
 
 export function dailyNumber(day: string): number {
   return daysBetween(DAILY_EPOCH, day) + 1;
 }
 
-/** Five items with five different patterns, the same for everyone on a given date. */
-export function dailyItems(day: string): SpotItem[] {
-  const order = seededShuffle(practiceSpot, `cruxle-daily-${day}`);
-  const out: SpotItem[] = [];
-  const used = new Set<PatternId>();
-  for (const item of order) {
-    if (used.has(item.pattern)) continue;
-    out.push(item);
-    used.add(item.pattern);
-    if (out.length === DAILY_SIZE) break;
-  }
-  return out;
+/** Cycles through every practice problem in a shuffled order before repeating any. */
+export function dailyProblem(day: string): Problem {
+  const k = Math.max(0, dailyNumber(day) - 1);
+  const cycle = Math.floor(k / practiceProblems.length);
+  const order = seededShuffle(practiceProblems, `cruxle-daily-cycle-${cycle}`);
+  return order[k % practiceProblems.length];
 }
 
 export interface DailyAnswer {
-  pattern: PatternId;
-  chosen: PatternId;
-  clueCorrect: boolean;
+  step: StepKind;
+  tries: number;
 }
 
-export function tile(a: DailyAnswer): string {
-  if (a.chosen !== a.pattern) return "⬛";
-  return a.clueCorrect ? "🟩" : "🟨";
+export function tile(a: { tries: number }): string {
+  if (a.tries <= 1) return "🟩";
+  if (a.tries === 2) return "🟨";
+  return "⬛";
 }
 
 export function formatClock(ms: number): string {
@@ -43,9 +38,12 @@ export function formatClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export function shareText(day: string, answers: DailyAnswer[], ms: number, url: string): string {
-  const score = answers.filter((a) => a.chosen === a.pattern).length;
-  return `Cruxle #${dailyNumber(day)} · ${score}/${answers.length} · ${formatClock(ms)}\n${answers.map(tile).join("")}\n${url}`;
+export function dailyScore(answers: { tries: number }[]): number {
+  return answers.filter((a) => a.tries <= 1).length;
+}
+
+export function shareText(day: string, answers: { tries: number }[], ms: number, url: string): string {
+  return `Cruxle #${dailyNumber(day)} · ${dailyScore(answers)}/${answers.length} · ${formatClock(ms)}\n${answers.map(tile).join("")}\n${url}`;
 }
 
 export interface DailyStats {
@@ -53,19 +51,18 @@ export interface DailyStats {
   streak: number;
   maxStreak: number;
   perfect: number;
-  distribution: number[]; // index = score 0..5
+  distribution: number[]; // index = first-try steps, 0..DAILY_SIZE
 }
 
-export function dailyStats(results: Record<string, { answers: DailyAnswer[] }>, today: string): DailyStats {
+export function dailyStats(results: Record<string, { answers: { tries: number }[] }>, today: string): DailyStats {
   const days = Object.keys(results).sort();
   const distribution = new Array(DAILY_SIZE + 1).fill(0);
   let perfect = 0;
   for (const d of days) {
-    const s = results[d].answers.filter((a) => a.chosen === a.pattern).length;
+    const s = Math.min(DAILY_SIZE, dailyScore(results[d].answers));
     distribution[s]++;
     if (s === DAILY_SIZE) perfect++;
   }
-  // Streaks count consecutive days played.
   let maxStreak = 0;
   let run = 0;
   let prev: string | null = null;
@@ -80,12 +77,12 @@ export function dailyStats(results: Record<string, { answers: DailyAnswer[] }>, 
 }
 
 /**
- * Compact, URL-safe result code for share links, e.g. "42-GGYBG-98":
- * puzzle number, one letter per tile (G right + clue, Y right approach, B missed), seconds.
- * Link previews render it as an image of the grid.
+ * Compact, URL-safe result code for share links, e.g. "42-GGYG-98": puzzle number,
+ * one letter per step (G first try, Y second try, B more), seconds. Link previews
+ * render it as an image of the grid.
  */
-export function resultCode(number: number, answers: DailyAnswer[], ms: number): string {
-  const tiles = answers.map((a) => (a.chosen !== a.pattern ? "B" : a.clueCorrect ? "G" : "Y")).join("");
+export function resultCode(number: number, answers: { tries: number }[], ms: number): string {
+  const tiles = answers.map((a) => (a.tries <= 1 ? "G" : a.tries === 2 ? "Y" : "B")).join("");
   return `${number}-${tiles}-${Math.max(0, Math.round(ms / 1000))}`;
 }
 

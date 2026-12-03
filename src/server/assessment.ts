@@ -4,7 +4,7 @@ import "server-only";
  *
  * - Held-out content never ships in the client bundle. `startForm` returns the
  *   problems and read-and-plan items only when a learner starts the clock, with
- *   no answers: no patterns, no clues, no expected outputs.
+ *   no answers: no verdicts, no feedback, no expected outputs.
  * - The browser runs the learner's code (Pyodide) and sends back a SHA-256 of
  *   each output. The server compares it with the expected digest.
  * - The test session is a signed, expiring token, and the final result comes
@@ -15,9 +15,8 @@ import "server-only";
  * production; without it, a development-only secret is used.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { BankTest, PatternId, TestCategory } from "@/lib/bank";
-import { seededShuffle } from "@/lib/engine/rng";
-import { assessmentResult, type ProblemOutcome, type SpotOutcome } from "@/lib/engine/scoring";
+import type { BankTest, PathStep, TestCategory } from "@/lib/bank";
+import { assessmentResult, type ApproachOutcome, type ProblemOutcome } from "@/lib/engine/scoring";
 import type { AssessmentResult } from "@/lib/engine/state";
 import raw from "./heldout.json";
 
@@ -34,24 +33,23 @@ interface HeldProblem {
   tests: (BankTest & { digest: string })[];
 }
 
-interface HeldSpot {
+/** A read-and-plan item: budget step + tool step, with answers (server only). */
+interface HeldItem {
   id: string;
-  pattern: PatternId;
   statement: string;
-  clue: string;
-  decoys: string[];
+  steps: PathStep[];
 }
 
 interface Heldout {
   version: string;
-  forms: Record<FormId, { minutes: number; problems: string[]; spot: string[] }>;
+  forms: Record<FormId, { minutes: number; problems: string[]; items: string[] }>;
   problems: HeldProblem[];
-  spot: HeldSpot[];
+  items: HeldItem[];
 }
 
 const heldout = raw as unknown as Heldout;
 const problemById = new Map(heldout.problems.map((p) => [p.id, p]));
-const spotById = new Map(heldout.spot.map((s) => [s.id, s]));
+const itemById = new Map(heldout.items.map((s) => [s.id, s]));
 
 export const GRACE_MS = 5 * 60_000; // network lag, a slow last run
 
@@ -121,10 +119,11 @@ export interface PublicProblem {
   tests: PublicTest[];
 }
 
-export interface PublicSpot {
+/** What the browser sees of an item: prompts and option texts only. */
+export interface PublicItem {
   id: string;
   statement: string;
-  phrases: string[];
+  steps: { kind: PathStep["kind"]; prompt: string; note?: string; options: { text: string }[] }[];
 }
 
 export interface StartedForm {
@@ -133,7 +132,7 @@ export interface StartedForm {
   minutes: number;
   expiresAt: number;
   problems: PublicProblem[];
-  spot: PublicSpot[];
+  items: PublicItem[];
 }
 
 export function isForm(f: unknown): f is FormId {
@@ -162,11 +161,13 @@ export function startForm(form: FormId, now = Date.now()): StartedForm {
         tests: p.tests.map((t) => ({ id: t.id, cat: t.cat, visible: false as const, ...(t.args ? { args: t.args } : {}), ...(t.gen ? { gen: t.gen, size: t.size } : {}) })),
       };
     }),
-    spot: spec.spot.map((id) => {
-      const s = spotById.get(id)!;
-      // Order the tappable phrases by where they appear, so position gives nothing away.
-      const phrases = seededShuffle([s.clue, ...s.decoys], id).sort((a, b) => s.statement.indexOf(a) - s.statement.indexOf(b));
-      return { id: s.id, statement: s.statement, phrases };
+    items: spec.items.map((id) => {
+      const it = itemById.get(id)!;
+      return {
+        id: it.id,
+        statement: it.statement,
+        steps: it.steps.map((st) => ({ kind: st.kind, prompt: st.prompt, note: st.note, options: st.options.map((o) => ({ text: o.text })) })),
+      };
     }),
   };
 }
@@ -209,35 +210,35 @@ export function checkRun(token: unknown, problemId: unknown, reports: unknown, n
   return { results: gradeProblem(problemId, reports as DigestReport[]).results };
 }
 
-export interface SpotAnswerIn {
+/** The learner's picks for one item: an option index per step. */
+export interface ItemAnswerIn {
   id: string;
-  chosen: PatternId | null;
-  cluePicked: string | null;
+  picks: number[];
 }
 
 export interface GradeOut {
   result: AssessmentResult;
-  spot: (SpotOutcome & { id: string })[];
+  items: (ApproachOutcome & { id: string })[];
   receipt: string;
 }
 
 /** Final grading. Unanswered items and unrun tests count as wrong. */
-export function gradeForm(token: unknown, date: unknown, spotIn: unknown, problemsIn: unknown, now = Date.now()): GradeOut {
+export function gradeForm(token: unknown, date: unknown, itemsIn: unknown, problemsIn: unknown, now = Date.now()): GradeOut {
   const t = session(token, now);
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AssessmentError("Malformed date.", 400);
   const spec = heldout.forms[t.f];
-  const answers = new Map((Array.isArray(spotIn) ? (spotIn as SpotAnswerIn[]) : []).map((a) => [a?.id, a]));
-  const spot = spec.spot.map((id) => {
-    const s = spotById.get(id)!;
-    const a = answers.get(id);
-    const patternCorrect = !!a && a.chosen === s.pattern;
-    return { id, patternCorrect, clueCorrect: patternCorrect && a!.cluePicked === s.clue };
+  const answers = new Map((Array.isArray(itemsIn) ? (itemsIn as ItemAnswerIn[]) : []).map((a) => [a?.id, a]));
+  const items = spec.items.map((id) => {
+    const it = itemById.get(id)!;
+    const picks = Array.isArray(answers.get(id)?.picks) ? answers.get(id)!.picks : [];
+    const right = (step: number) => typeof picks[step] === "number" && !!it.steps[step].options[picks[step]]?.ok;
+    return { id, budgetCorrect: right(0), toolCorrect: right(1) };
   });
   const submitted = new Map((Array.isArray(problemsIn) ? (problemsIn as { id: string; results: DigestReport[] }[]) : []).map((p) => [p?.id, p?.results]));
   const problems = spec.problems.map((id) => gradeProblem(id, Array.isArray(submitted.get(id)) ? submitted.get(id)! : []).outcome);
-  const result = assessmentResult(t.f, date, problems, spot);
+  const result = assessmentResult(t.f, date, problems, items);
   const receipt = sign({ k: "receipt", f: t.f, score: result.score, solved: result.solved, started: t.s, graded: now, date, v: heldout.version });
-  return { result: { ...result, receipt }, spot, receipt };
+  return { result: { ...result, receipt }, items, receipt };
 }
 
 export function verifyReceipt(receipt: unknown): { f: FormId; score: number; solved: number; started: number; graded: number; date: string } | null {
@@ -254,7 +255,9 @@ export function _formSpec(form: FormId) {
   return heldout.forms[form];
 }
 
-export function _spotKey(id: string) {
-  const s = spotById.get(id)!;
-  return { pattern: s.pattern, clue: s.clue };
+/** Test-only: the right option indices for an item's steps. */
+export function _itemKey(id: string): { budget: number; tools: number[]; wrongTool: number } {
+  const it = itemById.get(id)!;
+  const tools = it.steps[1].options.flatMap((o, i) => (o.ok ? [i] : []));
+  return { budget: it.steps[0].options.findIndex((o) => o.ok), tools, wrongTool: it.steps[1].options.findIndex((o) => !o.ok) };
 }

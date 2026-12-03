@@ -5,7 +5,7 @@
  * Swapping this for a server-backed store later only touches this file.
  */
 import { useSyncExternalStore } from "react";
-import { createLearner, type LearnerState } from "@/lib/engine/state";
+import { createLearner, migrate, type LearnerState } from "@/lib/engine/state";
 
 const KEY = "cruxle:learner:v1";
 const SERVER_SNAPSHOT = createLearner(new Date(0), "server");
@@ -17,8 +17,12 @@ function read(): LearnerState {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as LearnerState;
-      if (parsed && parsed.v === 1) return { ...createLearner(new Date(parsed.createdAt)), ...parsed };
+      const parsed = JSON.parse(raw);
+      const migrated = migrate(parsed);
+      if (migrated) {
+        if (parsed?.v !== migrated.v) write(migrated);
+        return migrated;
+      }
     }
   } catch {
     // Private mode or corrupted data: start fresh rather than crash.
@@ -43,7 +47,7 @@ export function getLearner(): LearnerState {
 }
 
 export function updateLearner(fn: (s: LearnerState) => LearnerState) {
-  current = fn(getLearner());
+  current = { ...fn(getLearner()), updatedAt: new Date().toISOString() };
   write(current);
   listeners.forEach((l) => l());
 }
@@ -82,9 +86,9 @@ export function exportLearner(): string {
 
 export function importLearner(json: string): { ok: true } | { ok: false; error: string } {
   try {
-    const parsed = JSON.parse(json) as LearnerState;
-    if (!parsed || parsed.v !== 1 || !parsed.createdAt) return { ok: false, error: "That file isn't a Cruxle progress export." };
-    updateLearner(() => ({ ...createLearner(new Date(parsed.createdAt)), ...parsed }));
+    const migrated = migrate(JSON.parse(json));
+    if (!migrated || !migrated.createdAt) return { ok: false, error: "That file isn't a Cruxle progress export." };
+    updateLearner(() => migrated);
     return { ok: true };
   } catch {
     return { ok: false, error: "That file couldn't be read as JSON." };
