@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { segmentTerms } from "@/lib/glossary";
+import { AccountButton } from "./Account";
 import { TermButton } from "./Glossary";
 
 /** Wordmark: the marker sits behind "crux", the part of the name that matters. */
@@ -22,18 +23,22 @@ const NAV = [
 export function AppHeader({ right }: { right?: ReactNode }) {
   return (
     <header className="border-b border-rule bg-paper/90 backdrop-blur sticky top-0 z-20">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-6 sm:px-5">
+      {/* Phones: logo and account on one row, the nav on its own row below. */}
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1.5 pt-2.5 sm:flex-nowrap sm:gap-6 sm:px-5 sm:py-3">
         <Link href="/" className="shrink-0">
           <Wordmark />
         </Link>
-        <nav className="-mx-1 flex min-w-0 gap-0.5 overflow-x-auto text-[0.9rem] sm:gap-1 sm:text-[0.95rem]" aria-label="Main">
+        <nav className="order-last -mx-2 flex w-[calc(100%+1rem)] min-w-0 gap-0.5 overflow-x-auto text-[0.95rem] sm:order-none sm:mx-0 sm:w-auto sm:gap-1" aria-label="Main">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 font-semibold text-ink-2 hover:bg-white hover:text-ink sm:px-2.5">
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="ml-auto hidden shrink-0 items-center gap-3 text-sm text-ink-2 sm:flex">{right}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          {right && <div className="hidden items-center gap-3 text-sm text-ink-2 sm:flex">{right}</div>}
+          <AccountButton />
+        </div>
       </div>
     </header>
   );

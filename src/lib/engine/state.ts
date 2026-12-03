@@ -108,6 +108,8 @@ export interface LearnerState {
   v: 2;
   createdAt: string;
   updatedAt?: string;
+  /** Set when the learner erased their progress, so other devices drop what came before. */
+  resetAt?: string;
   profile: { name?: string; goal?: Goal; interviewDate?: string; onboarded?: boolean; walkthroughDone?: boolean };
   program: {
     startedOn?: string;

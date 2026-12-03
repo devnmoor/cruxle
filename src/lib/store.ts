@@ -2,7 +2,7 @@
 /**
  * Local-first persistence. The whole learner model lives in localStorage under
  * one versioned key, syncs across tabs, and can be exported/imported as JSON.
- * Swapping this for a server-backed store later only touches this file.
+ * When the learner signs in, src/lib/sync.ts mirrors it to their account.
  */
 import { useSyncExternalStore } from "react";
 import { createLearner, migrate, type LearnerState } from "@/lib/engine/state";
@@ -52,6 +52,19 @@ export function updateLearner(fn: (s: LearnerState) => LearnerState) {
   listeners.forEach((l) => l());
 }
 
+/** Replace the state as-is (used by account sync after a merge; keeps its updatedAt). */
+export function replaceLearner(state: LearnerState) {
+  current = state;
+  write(current);
+  listeners.forEach((l) => l());
+}
+
+/** Notified on every change made in this tab (not other tabs). */
+export function onLearnerChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (e: StorageEvent) => {
@@ -96,5 +109,5 @@ export function importLearner(json: string): { ok: true } | { ok: false; error: 
 }
 
 export function resetLearner() {
-  updateLearner(() => createLearner(new Date()));
+  updateLearner(() => ({ ...createLearner(new Date()), resetAt: new Date().toISOString() }));
 }

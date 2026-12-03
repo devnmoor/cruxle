@@ -9,7 +9,8 @@ import { scaffoldLevel } from "@/lib/engine/planner";
 import { dateKey, parseDateKey } from "@/lib/engine/rng";
 import { readiness } from "@/lib/engine/scoring";
 import { skill, type LearnerState } from "@/lib/engine/state";
-import { exportLearner, importLearner, resetLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { exportLearner, importLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { eraseEverywhere, useAccount } from "@/lib/sync";
 
 const LEVEL_LABEL = ["Guided", "Lighter help", "On your own"] as const;
 
@@ -38,6 +39,7 @@ export default function ProgressPage() {
   const hydrated = useHydrated();
   const learner = useLearner();
   const fileRef = useRef<HTMLInputElement>(null);
+  const account = useAccount();
   const [importMsg, setImportMsg] = useState<string | null>(null);
   if (!hydrated) return <AppHeader />;
 
@@ -241,7 +243,18 @@ export default function ProgressPage() {
 
         <section className="border-t border-rule pt-8">
           <h2 className="text-lg font-bold">Your data</h2>
-          <p className="max-w-[60ch] text-ink-2">Progress is stored in this browser. Export it to move to another device.</p>
+          <p className="max-w-[60ch] text-ink-2">
+            {account.email ? (
+              <>Saved in this browser and to your account ({account.email}), so it follows you to any device you sign in on.</>
+            ) : account.status === "off" ? (
+              "Progress is stored in this browser. Export it to move to another device."
+            ) : (
+              <>
+                Saved in this browser only. <Link href="/login?next=/progress" className="font-semibold text-cobalt underline-offset-4 hover:underline">Sign in</Link> to keep it on every
+                device, or export it.
+              </>
+            )}
+          </p>
           <div className="mt-3 flex flex-wrap gap-3">
             <button className="btn btn-quiet" onClick={download}>
               Export progress
@@ -264,7 +277,8 @@ export default function ProgressPage() {
             <button
               className="btn btn-quiet text-wrong"
               onClick={() => {
-                if (window.confirm("Erase all progress in this browser? This can't be undone.")) resetLearner();
+                const where = account.email ? "in this browser and in your account" : "in this browser";
+                if (window.confirm(`Erase all progress ${where}? This can't be undone.`)) void eraseEverywhere();
               }}
             >
               Erase progress

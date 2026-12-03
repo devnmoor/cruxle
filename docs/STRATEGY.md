@@ -4,13 +4,15 @@ _Builds on [CONCEPT.md](CONCEPT.md). December 2026. Every number marked as a tar
 
 ## The bet in one paragraph
 
-Coding-interview prep is a huge, repeat market that's still served by two kinds of products: libraries of problems (LeetCode) and courses organized by topic (Grokking, AlgoMonster, NeetCode). Both train you to recognize problems you've already seen. Interviews increasingly test problems you haven't, because verbatim LeetCode questions are easy to cheat on with AI. Cruxle trains the missing skill, **reading a new problem and finding its crux**, as a daily habit. It grows through a free two-minute daily puzzle and makes money from a six-week program with a guarantee you can check.
+Coding-interview prep is a huge, repeat market that's still served by two kinds of products: libraries of problems (LeetCode) and courses organized by topic (Grokking, AlgoMonster, NeetCode). Both train you to recognize problems you've already seen. Interviews increasingly test problems you haven't, because verbatim LeetCode questions are easy to cheat on with AI. Cruxle trains the missing skill, **reasoning your way from a new problem to an approach that works** (brute force, budget, bottleneck, tool), as a daily habit. It grows through a free two-minute daily puzzle and makes money from a six-week program with a guarantee you can check.
 
 ## What changed from the concept, and why
 
 | Concept doc | Now | Why |
 |---|---|---|
-| "The daily Spot the pattern drill is free (that's the hook)" | **The Daily Crux**: the same 5 unlabeled problems for everyone each day, no account, about 2 minutes, with a shareable result grid (🟩🟨⬛) | A private free drill retains people; a *shared* daily puzzle recruits them. The name already sounds like a daily game, which makes this the natural growth engine. |
+| "Spot the pattern": pick the approach and the clue for each problem | **Thinking paths**: every problem is reasoned out in four steps (brute force, budget, bottleneck, tool), several tools can be right, every option explains itself, and every term has a tap-to-open definition | The first build quizzed learners on 8 pattern labels. Nora's review of that build (Dec 3): confusing, "simplified LeetCode, not training", and it marked valid answers wrong. Naming a pattern isn't the skill; getting from a new problem to an approach is. The four steps transfer to any topic and match how strong candidates talk in interviews. |
+| "The daily Spot the pattern drill is free (that's the hook)" | **The Daily Crux**: one problem's thinking path for everyone each day, no account, about 2 minutes, with a shareable result grid (🟩🟨⬛, one tile per step) | A private free drill retains people; a *shared* daily puzzle recruits them. The name already sounds like a daily game, which makes this the natural growth engine. |
+| Same help for everyone | **Help that fades** per pattern: guided, then lighter (your own plan first), then independent | Scaffolding that never comes off trains people to need it. Interviews give no multiple choice. |
 | One audience: people preparing for interviews | **Two jobs**: a free daily habit for everyone in CS, and a paid 6-week sprint for people with an interview coming | Millions of users and paying customers are different groups. Most students aren't interviewing this month, but nearly all of them will be at some point. The daily keeps them until they do. |
 | Positioned as interview prep | Positioned as **problem-solving fitness** for interviews | It survives the shift to AI-assisted interviews: breaking down a new problem, explaining it and testing it still matter when an AI writes the code. |
 | Code runs on Judge0 servers | **Python runs in the learner's browser** (Pyodide/WebAssembly). The server only grades held-out tests (pre-launch) | Code execution costs nothing per user, so the free tier can be generous at any scale, and judging is instant. |
@@ -27,20 +29,20 @@ The concept doc cites about 26 million monthly LeetCode visitors. That's the rig
 
 ## Why people will come back every day
 
-The daily loop is designed around one satisfying moment: the **highlighter sweeping across the clue** you found or missed.
+The daily loop is designed around one satisfying moment: **the comparison after the tool step**, where every approach you could have picked is laid out with its verdict and running time, and you see why yours was (or wasn't) the best fit.
 
 - **Trigger:** a new puzzle at local midnight, a streak to keep, friends' grids in group chats.
 - **Action:** two minutes with no keyboard, so it works on a phone in line for coffee.
-- **Reward:** the reveal, the score, and the "I saw past the trap" feeling. Several items are deliberate near-misses, like a subarray problem with negative numbers that looks like a sliding window but isn't.
+- **Reward:** the reveal, the score, and the "I saw past the trap" feeling. Several problems are deliberate near-misses, like a subarray problem with negative numbers that looks like a sliding window but isn't.
 - **Investment:** a skill map that fills in, a Readiness Score, and a streak with forgiving repairs. The concept doc's Duolingo finding applies: daily-or-nothing streak rules backfire.
 
-The full 20-minute session is the deeper loop for people who have a reason to commit: warm-ups built from *your* mistakes, one real problem at about a 70% solve chance, and a debrief that makes you say the insight in your own words.
+The full 20-minute session is the deeper loop for people who have a reason to commit: warm-ups built from *your* mistakes, two problems reasoned through without code, one real problem at about a 70% solve chance (planned with help that fades, then coded), and a debrief that makes you say the insight in your own words.
 
 ## How it reaches millions (growth loops)
 
-1. **Share grid.** Every Daily result is a three-line post: `Cruxle #42 · 4/5 · 1:38`, five tiles, and a link. Daily coding games already exist (Codele, Leetle, Daily Dose of Coding), and they ask you to *write code* every day. Cruxle's daily asks you to *read*, which takes about two minutes and works on a phone. That difference is the bet; the launch will show whether it's enough.
+1. **Share grid.** Every Daily result is a three-line post: `Cruxle #42 · 3/4 · 1:38`, four tiles (one per thinking step), and a link. Daily coding games already exist (Codele, Leetle, Daily Dose of Coding), and they ask you to *write code* every day. Cruxle's daily asks you to *reason*, which takes about two minutes and works on a phone. That difference is the bet; the launch will show whether it's enough.
 2. **Clubs.** Club codes put members on a shared weekly leaderboard, and clubs can compete with each other (IEEE @ CMU against other IEEE student branches). Clubs are also how the pilot recruits.
-3. **Short video.** Every Spot the pattern item is a ready-made 30-second video: "Can you spot the approach before the timer ends?" Creators can use the daily set, with credit.
+3. **Short video.** Every thinking path is a ready-made 60-second video: "Brute force is O(n²) at n = 100,000. Can you get it under a second?" Creators can use the daily problem, with credit.
 4. **Outcomes.** Publish the pilot results and, later, anonymized improvement numbers. "Learners improved X points on problems they'd never seen" is the claim competitors can't make, and it's what career centers and bootcamps buy.
 5. **Seasonality as a feature.** Internship recruiting comes in waves. The daily carries people between waves; the Sprint captures each one.
 
@@ -58,7 +60,7 @@ Hypotheses to test, not decisions:
 
 ## What's hard to copy
 
-1. **The content system:** original problem families with verified siblings, near-miss spot items, and held-out forms. The validator is part of the moat: it makes content cheap to add without making it wrong.
+1. **The content system:** original problem families with verified siblings, thinking paths whose budgets and verdicts are computed and checked, a glossary, and held-out forms. The validator is part of the moat: it makes content cheap to add without making it wrong.
 2. **The diagnosis data:** every attempt is labeled with *where* thinking broke, and learners correct the label in one tap. That dataset improves the tagger and shows which patterns and mistakes cluster together.
 3. **Outcome evidence:** a guarantee with published pass rates.
 4. **The habit and social graph:** streaks, clubs and shared daily results.
@@ -69,7 +71,7 @@ Hypotheses to test, not decisions:
 |---|---|
 | Interviews move to AI-assisted formats | Position as problem-solving, not LeetCode. Add an AI-assisted mode where you direct and review an AI's code. Reading the crux matters more in that world, not less. |
 | The daily is a novelty that fades | The daily is the entrance, not the product. Measure Daily → baseline conversion from week one; keep streaks forgiving. |
-| Content can't keep up (a daily needs about 1,800 items a year) | Pipeline: an LLM drafts items and siblings, the validator checks them, a human reviews, and difficulty is calibrated from learner data. Community authoring comes later. |
+| Content can't keep up (a year of dailies needs about 365 problems with paths) | Pipeline: an LLM drafts items and siblings, the validator checks them, a human reviews, and difficulty is calibrated from learner data. Community authoring comes later. |
 | The guarantee is gamed or costs too much | Server-side grading of held-out forms, locked mode, active-minute tracking, the baseline adjustment, and a threshold set from pilot data. The terms get a lawyer's review before money changes hands. |
 | A wrong diagnosis teaches the wrong lesson | Always show the diagnosis and why; one-tap correction; track the correction rate as the accuracy metric. |
 | IP | Only original problems (LeetCode's terms claim its questions). Check the trademark and domain for "Cruxle" before launch; it's still a working name. |
@@ -82,9 +84,9 @@ Hypotheses to test, not decisions:
 
 ## Roadmap
 
-**Phase 0, done (this repo).** A working MVP: Daily Crux, the full 20-minute session, plan-first coding with a 4-rung hint ladder and a guarded AI coach, mistake diagnosis, BKT skill map, FSRS reviews with siblings, weekly check-ins, a locked baseline/final with counterbalanced forms, the guarantee tracker, and a learning-habits report. It has 48 practice problems in 24 sibling families, 6 held-out problems, 88 spot items and 40 warm-up questions across 8 patterns, all machine-verified.
+**Phase 0, done (this repo).** A working MVP: Daily Crux, the full 20-minute session, plan-first coding with a 4-rung hint ladder and a guarded AI coach, mistake diagnosis, BKT skill map, FSRS reviews with siblings, weekly check-ins, a locked baseline/final with counterbalanced forms, the guarantee tracker, and a learning-habits report. It has 48 practice problems in 24 sibling families, 6 held-out problems, 40 warm-up questions across 8 patterns, all machine-verified. Rebuilt on Dec 3 around thinking paths (one per practice problem, 12 held-out read-and-plan items, a 42-term glossary with tappable definitions and a Toolbox page, help that fades by mastery).
 
-**Phase 1, pilot (spring 2027).** Done so far: server-side grading for the baseline and final (held-out tests never reach the browser bundle; signed score receipts), share-preview images for the Daily Crux, and an installable app. Still to do: accounts and sync (Postgres with an auth provider), product analytics, and a feedback button. Run the CMU pilot in [PILOT_PLAN.md](PILOT_PLAN.md).
+**Phase 1, pilot (spring 2027).** Done so far: server-side grading for the baseline and final (held-out tests never reach the browser bundle; signed score receipts), share-preview images for the Daily Crux, an installable app, and optional accounts with sync (Supabase: Google, GitHub and email sign-in; progress merged across devices; verified scores stored per account). Still to do: product analytics and a feedback button. Run the CMU pilot in [PILOT_PLAN.md](PILOT_PLAN.md).
 
 **Phase 2, public Daily Crux.** Share images, club codes and leaderboards, a Discord bot that posts the daily, installable PWA, reminders, and a launch on campus channels and developer communities. Grow the daily pool to a full year of items.
 
@@ -92,7 +94,7 @@ Hypotheses to test, not decisions:
 
 **Phase 4, breadth.** More patterns (backtracking, union-find, monotonic stack, tries, topological sort, 2-D DP, weighted graphs), more languages (Java, C++, JavaScript), voice Interview Mode with follow-up questions, an AI-assisted interview mode, and native mobile apps for the daily and warm-ups.
 
-**Phase 5, platform.** The same engine (spot it, plan it, diagnose it, review it as a sibling) works for system design, SQL and ML interviews.
+**Phase 5, platform.** The same engine (reason it out, plan it, diagnose it, review it as a sibling) works for system design, SQL and ML interviews.
 
 ## Decisions for Nora
 

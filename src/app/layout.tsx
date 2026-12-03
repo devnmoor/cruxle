@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "@fontsource-variable/atkinson-hyperlegible-mono";
+import { SyncStarter } from "@/components/Account";
 import { GlossaryProvider } from "@/components/Glossary";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <GlossaryProvider>{children}</GlossaryProvider>
+        <SyncStarter />
       </body>
     </html>
   );

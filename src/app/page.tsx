@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountButton } from "@/components/Account";
 import { HeroDemo } from "@/components/HeroDemo";
 import { SessionBar } from "@/components/SessionBar";
 import { Wordmark } from "@/components/ui";
@@ -30,6 +31,7 @@ export default function Home() {
           <Link href="/guarantee" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
             Guarantee
           </Link>
+          <AccountButton />
           <Link href="/today" className="btn btn-quiet px-3.5 py-2">
             Open the app
           </Link>
