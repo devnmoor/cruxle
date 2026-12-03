@@ -10,7 +10,8 @@ Nothing ships unless it passes these checks:
   * "large" tests are fast for the reference solution, and we report whether
     the brute force is too slow on them (that is what makes the "correct but
     too slow" diagnosis possible);
-  * spot-the-pattern clues and decoys actually appear in their statements;
+  * every practice problem has a thinking path whose verdicts agree with the
+    computed budget (nothing marked "correct" is over budget, and vice versa);
   * held-out assessment content never shares a family with practice content.
 
 Usage:
@@ -34,7 +35,9 @@ OUT = ROOT / "src" / "content" / "bank.json"  # client bundle: practice content 
 HELDOUT = ROOT / "src" / "server" / "heldout.json"  # server only: baseline/final forms
 FIXTURE = ROOT / "tests" / "fixtures" / "reference-solutions.json"  # test-only; never imported by the app
 sys.path.insert(0, str(ROOT / "public" / "runner"))
+sys.path.insert(0, str(ROOT / "scripts"))
 import cruxgen  # noqa: E402
+import paths as pathlib_  # noqa: E402  (thinking-path generator)
 
 PATTERN_IDS = {
     "two_pointers",
@@ -51,6 +54,7 @@ CATEGORIES = {"basic", "edge", "duplicates", "negatives", "constraint", "large"}
 SOLUTION_BUDGET_S = 1.0
 BRUTE_TIMEOUT_S = 2.0
 RANDOM_TRIALS = 300
+FAST = "--fast" in sys.argv  # skip brute-force timeouts on large tests (local iteration only)
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -257,50 +261,53 @@ def build_problem(p: dict) -> dict | None:
     }
 
 
-def build_spot(s: dict) -> dict | None:
-    sid = s.get("id", "?")
-    for key in ["id", "pattern", "statement", "clue", "decoys"]:
-        if key not in s:
-            err(f"spot {sid}: missing {key}")
-            return None
-    if s["pattern"] not in PATTERN_IDS:
-        err(f"spot {sid}: unknown pattern {s['pattern']}")
-    for phrase in [s["clue"], *s["decoys"]]:
-        if phrase not in s["statement"]:
-            err(f"spot {sid}: phrase {phrase!r} not found in statement")
-    if len(s["decoys"]) < 2:
-        err(f"spot {sid}: need at least 2 decoy phrases")
-    return {
-        "id": sid,
-        "pattern": s["pattern"],
-        "pool": s.get("pool", "practice"),
-        "difficulty": s.get("difficulty", 2),
-        "statement": " ".join(s["statement"].split()),
-        "clue": s["clue"],
-        "decoys": s["decoys"],
-        "why": s.get("why", ""),
-    }
-
-
 def main() -> int:
     check_only = "--check" in sys.argv
     patterns_mod = load_module(CONTENT / "patterns.py")
     problems: list[dict] = []
-    spot: list[dict] = []
     for path in sorted((CONTENT / "problems").glob("*.py")):
         mod = load_module(path)
         for p in getattr(mod, "PROBLEMS", []):
             built = build_problem(p)
             if built:
                 problems.append(built)
-    for path in sorted((CONTENT / "spot").glob("*.py")):
-        mod = load_module(path)
-        for s in getattr(mod, "SPOT", []):
-            built = build_spot(s)
-            if built:
-                spot.append(built)
+    # Thinking paths: one per practice problem.
+    path_specs: dict[str, dict] = {}
+    for path in sorted((CONTENT / "paths").glob("*.py")):
+        for spec in getattr(load_module(path), "PATHS", []):
+            if spec["id"] in path_specs:
+                err(f"duplicate path for {spec['id']}")
+            path_specs[spec["id"]] = spec
+    for p in problems:
+        if p["pool"] != "practice":
+            continue
+        spec = path_specs.pop(p["id"], None)
+        if spec is None:
+            err(f"{p['id']}: practice problem has no thinking path")
+            continue
+        pathlib_.validate_path(spec, err, warn)
+        try:
+            p["path"] = pathlib_.build_path(spec)
+        except ValueError as e:
+            err(f"{p['id']}: {e}")
+    for orphan in path_specs:
+        err(f"path {orphan} doesn't match any practice problem")
 
-    ids = [p["id"] for p in problems] + [s["id"] for s in spot]
+    glossary = load_module(CONTENT / "glossary.py").GLOSSARY
+    seen_alias: dict[str, str] = {}
+    for t in glossary:
+        for a in t["aliases"]:
+            if a.lower() in seen_alias:
+                err(f"glossary alias {a!r} used by both {seen_alias[a.lower()]} and {t['id']}")
+            seen_alias[a.lower()] = t["id"]
+
+    items = []
+    for it in load_module(CONTENT / "heldout_items.py").APPROACH:
+        verdicts = [v for _, _, v in it["tools"]]
+        if pathlib_.BEST not in verdicts or not any(v in (pathlib_.NO, pathlib_.SLOW) for v in verdicts):
+            err(f"approach item {it['id']}: needs a best tool and a wrong one")
+        items.append(pathlib_.build_approach(it))
+    ids = [p["id"] for p in problems] + [i["id"] for i in items]
     dupes = {x for x in ids if ids.count(x) > 1}
     if dupes:
         err(f"duplicate ids: {sorted(dupes)}")
@@ -323,22 +330,21 @@ def main() -> int:
             match = [p for p in problems if p["id"] == pid]
             if not match or match[0]["pool"] != "assessment":
                 err(f"form {form}: {pid} is not an assessment problem")
-        for sid in spec["spot"]:
-            match = [s for s in spot if s["id"] == sid]
-            if not match or match[0]["pool"] != "assessment":
-                err(f"form {form}: {sid} is not an assessment spot item")
+        for iid in spec["items"]:
+            if not any(i["id"] == iid for i in items):
+                err(f"form {form}: unknown approach item {iid}")
 
     # The client bundle gets practice content only. Held-out content lives in a
     # server-only file and reaches the browser only when a test starts, without answers.
     bank = {
         "patterns": patterns_mod.PATTERNS,
         "problems": [p for p in problems if p["pool"] == "practice"],
-        "spot": [s for s in spot if s["pool"] == "practice"],
+        "glossary": glossary,
     }
     heldout = {
         "forms": patterns_mod.FORMS,
         "problems": [p for p in problems if p["pool"] == "assessment"],
-        "spot": [s for s in spot if s["pool"] == "assessment"],
+        "items": items,
     }
     body = json.dumps([bank, heldout], separators=(",", ":"), sort_keys=True)
     bank["version"] = heldout["version"] = hashlib.sha256(body.encode()).hexdigest()[:12]
@@ -352,9 +358,9 @@ def main() -> int:
     counts = {}
     for p in problems:
         counts[(p["pattern"], p["pool"])] = counts.get((p["pattern"], p["pool"]), 0) + 1
-    print(f"\n{len(problems)} problems ({sum(1 for p in problems if p['pool']=='practice')} practice, "
-          f"{sum(1 for p in problems if p['pool']=='assessment')} held-out), {len(spot)} spot items, "
-          f"{sum(len(p['pitfalls']) for p in problems)} warm-up questions")
+    print(f"\n{len(problems)} problems ({sum(1 for p in problems if p['pool']=='practice')} practice with thinking paths, "
+          f"{sum(1 for p in problems if p['pool']=='assessment')} held-out), {len(items)} held-out approach items, "
+          f"{len(glossary)} glossary terms, {sum(len(p['pitfalls']) for p in problems)} warm-up questions")
     if errors:
         print(f"\nFAILED with {len(errors)} error(s)")
         return 1
