@@ -1,0 +1,390 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ProblemWorkspace, type WorkspaceResult } from "@/components/ProblemWorkspace";
+import { SessionBar, type StageId } from "@/components/SessionBar";
+import { SpotCard, type SpotResult } from "@/components/SpotCard";
+import { AppHeader, Pre } from "@/components/ui";
+import { WarmupCard } from "@/components/WarmupCard";
+import { MISTAKE_LABELS, MISTAKES, patternById, problemById, spotById, type MistakeType } from "@/lib/bank";
+import { coachDebrief, coachDiagnose } from "@/lib/coach/client";
+import type { DebriefScore } from "@/lib/engine/debrief";
+import { diagnose, type Diagnosis } from "@/lib/engine/diagnosis";
+import { currentStreak } from "@/lib/engine/guarantee";
+import { buildSessionPlan, type SessionPlan } from "@/lib/engine/planner";
+import { dateKey } from "@/lib/engine/rng";
+import {
+  applyAttempt,
+  applyDebrief,
+  applySpotAnswer,
+  markSessionDone,
+  newId,
+  pickPitfall,
+  resolveWarmup,
+  scheduleSpotBlock,
+  type AttemptRecord,
+  type SpotAnswer,
+} from "@/lib/engine/state";
+import { getLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { useActiveTime } from "@/lib/useActiveTime";
+
+type Stage = StageId | "summary";
+
+export default function SessionPage() {
+  return (
+    <Suspense>
+      <Session />
+    </Suspense>
+  );
+}
+
+function Session() {
+  const hydrated = useHydrated();
+  const params = useSearchParams();
+  const mode = params.get("mode") === "busy" ? "busy" : "full";
+  const [plan, setPlan] = useState<SessionPlan | null>(null);
+
+  useEffect(() => {
+    if (hydrated && !plan) setPlan(buildSessionPlan(getLearner(), new Date(), mode));
+  }, [hydrated, plan, mode]);
+
+  if (!plan) {
+    return (
+      <>
+        <AppHeader />
+        <main className="mx-auto max-w-6xl px-5 py-10 text-ink-2">Building today's session...</main>
+      </>
+    );
+  }
+  return <SessionFlow plan={plan} />;
+}
+
+function SessionFlow({ plan }: { plan: SessionPlan }) {
+  const learner = useLearner();
+  const stages: StageId[] = plan.mode === "busy" ? ["warmup", "spot"] : ["warmup", "spot", "problem", "debrief"];
+  const first: Stage = plan.warmup.length ? "warmup" : "spot";
+  const [stage, setStage] = useState<Stage>(first);
+  const [wi, setWi] = useState(0);
+  const [si, setSi] = useState(0);
+  const spotAnswers = useRef<SpotAnswer[]>([]);
+  const [attempt, setAttempt] = useState<AttemptRecord | null>(null);
+  const [diag, setDiag] = useState<Diagnosis & { explanation?: string } | null>(null);
+  const [lastWork, setLastWork] = useState<WorkspaceResult | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  useActiveTime(stage !== "summary");
+
+  const done = stages.slice(0, Math.max(0, stages.indexOf(stage as StageId))) as StageId[];
+  const timerOn = learner.settings.timer;
+
+  function nextAfter(s: StageId) {
+    const idx = stages.indexOf(s);
+    if (idx + 1 < stages.length) setStage(stages[idx + 1]);
+    else finishSession();
+  }
+
+  function finishSession() {
+    updateLearner((s) => markSessionDone(s, dateKey(), plan.mode === "busy"));
+    setStage("summary");
+  }
+
+  async function onProblemFinish(r: WorkspaceResult) {
+    setFinishing(true);
+    setLastWork(r);
+    const p = problemById[plan.problem!.problemId];
+    const coach =
+      !r.solved && r.codeChanged
+        ? await Promise.race([
+            coachDiagnose({ problemId: p.id, code: r.code, plan: r.plan, declaredPattern: r.declaredPattern, results: r.resultsSummary }),
+            new Promise<null>((res) => setTimeout(() => res(null), 8000)),
+          ])
+        : null;
+    const d = diagnose({
+      pattern: p.pattern,
+      declaredPattern: r.declaredPattern,
+      solved: r.solved,
+      hintsUsed: r.hintsUsed,
+      codeChanged: r.codeChanged,
+      everRan: r.everRan,
+      lastOutcomes: r.lastOutcomes,
+      onlySyntaxErrors: r.onlySyntaxErrors,
+      coach: coach ? { mistake: coach.mistake, confidence: coach.confidence } : null,
+    });
+    const now = new Date();
+    const att: AttemptRecord = {
+      id: newId("att", now),
+      problemId: p.id,
+      family: p.family,
+      pattern: p.pattern,
+      context: "session",
+      startedAt: new Date(now.getTime() - r.ms).toISOString(),
+      endedAt: now.toISOString(),
+      declaredPattern: r.declaredPattern,
+      plan: r.plan,
+      hintsUsed: r.hintsUsed,
+      runs: r.runs,
+      submissions: r.submissions,
+      solved: r.solved,
+      testsPassed: r.testsPassed,
+      testsTotal: r.testsTotal,
+      mistake: d.mistake,
+      mistakeSource: d.source,
+      reasons: d.reasons,
+      timerOn,
+      ms: r.ms,
+    };
+    updateLearner((s) => applyAttempt(s, att, now));
+    setAttempt(att);
+    setDiag({ ...d, explanation: d.source === "coach" ? coach?.explanation : undefined });
+    setFinishing(false);
+    setStage("debrief");
+  }
+
+  return (
+    <>
+      <AppHeader right={<span className="font-mono">{plan.mode === "busy" ? "Busy day: 10 min" : "20 min"}</span>} />
+      <main className="mx-auto max-w-6xl px-5 pb-16 pt-5">
+        {stage !== "summary" && (
+          <div className="mb-7">
+            <SessionBar active={stage as StageId} done={done} stages={stages} />
+          </div>
+        )}
+
+        {stage === "warmup" && plan.warmup[wi] && (
+          <section className="mx-auto max-w-3xl" aria-label="Warm-up">
+            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">Fix yesterday</h1>
+            <p className="mb-5 text-ink-2">Built from your own recent mistakes.</p>
+            <WarmupCard
+              key={plan.warmup[wi].id}
+              item={plan.warmup[wi]}
+              onDone={(correct) => {
+                updateLearner((s) => resolveWarmup(s, plan.warmup[wi].id, correct, new Date()));
+                if (wi + 1 < plan.warmup.length) setWi(wi + 1);
+                else nextAfter("warmup");
+              }}
+            />
+          </section>
+        )}
+
+        {stage === "spot" && (
+          <section className="mx-auto max-w-3xl" aria-label="Spot the pattern">
+            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">Spot the pattern</h1>
+            <p className="mb-5 text-ink-2">Mixed topics, no labels. Read it, pick the approach, then tap the detail that told you.</p>
+            <SpotCard
+              key={plan.spot[si]}
+              item={spotById[plan.spot[si]]}
+              index={si}
+              total={plan.spot.length}
+              onDone={(r: SpotResult) => {
+                const ans: SpotAnswer = { ...r, at: new Date().toISOString(), context: "session", timerOn };
+                spotAnswers.current.push(ans);
+                updateLearner((s) => applySpotAnswer(s, ans));
+                if (si + 1 < plan.spot.length) setSi(si + 1);
+                else {
+                  updateLearner((s) => scheduleSpotBlock(s, spotAnswers.current, new Date()));
+                  nextAfter("spot");
+                }
+              }}
+            />
+          </section>
+        )}
+
+        {stage === "problem" && plan.problem && (
+          <section aria-label="One real problem">
+            <p className="mb-4 max-w-3xl text-ink-2">{plan.problem.why}</p>
+            {finishing ? (
+              <p className="text-ink-2">Looking at where your thinking went...</p>
+            ) : (
+              <ProblemWorkspace problem={problemById[plan.problem.problemId]} mode="practice" timerOn={timerOn} onFinish={onProblemFinish} />
+            )}
+          </section>
+        )}
+
+        {stage === "problem" && !plan.problem && (
+          <section className="mx-auto max-w-2xl">
+            <p className="text-lg">You've worked through every practice problem in the current bank. New problems are added regularly; today, finish with the debrief-free session.</p>
+            <button className="btn btn-primary mt-4" onClick={finishSession}>
+              Finish today
+            </button>
+          </section>
+        )}
+
+        {stage === "debrief" && attempt && diag && (
+          <Debrief attempt={attempt} diagnosis={diag} work={lastWork} onDone={finishSession} />
+        )}
+
+        {stage === "summary" && <Summary plan={plan} answers={spotAnswers.current} attempt={attempt} />}
+      </main>
+    </>
+  );
+}
+
+function Debrief({
+  attempt,
+  diagnosis,
+  work,
+  onDone,
+}: {
+  attempt: AttemptRecord;
+  diagnosis: Diagnosis & { explanation?: string };
+  work: WorkspaceResult | null;
+  onDone: () => void;
+}) {
+  const p = problemById[attempt.problemId];
+  const [insight, setInsight] = useState("");
+  const [score, setScore] = useState<(DebriefScore & { source: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [mistake, setMistake] = useState<MistakeType | null>(diagnosis.mistake);
+  const [corrected, setCorrected] = useState(false);
+
+  async function submit() {
+    setBusy(true);
+    const r = await coachDebrief(p.id, insight);
+    updateLearner((s) => applyDebrief(s, attempt.id, insight, r.score, new Date()));
+    setScore(r);
+    setBusy(false);
+  }
+
+  function correct(m: MistakeType | null) {
+    setMistake(m);
+    setCorrected(true);
+    updateLearner((s) => {
+      const attempts = s.attempts.map((a) => (a.id === attempt.id ? { ...a, mistake: m, mistakeSource: "self" as const } : a));
+      let warmups = s.warmups.filter((w) => w.id !== `w-${attempt.id}`);
+      const pf = m ? pickPitfall(attempt.problemId, m) : null;
+      if (pf) warmups = [...warmups, { id: `w-${attempt.id}`, kind: "pitfall", refId: pf.id, reason: `From ${p.title}: ${m!.replace("_", " ")}`, createdAt: new Date().toISOString(), tries: 0 }];
+      return { ...s, attempts, warmups };
+    });
+  }
+
+  return (
+    <section className="mx-auto max-w-3xl space-y-8" aria-label="Debrief">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">{attempt.solved ? "Solved." : "Not this time."} Name the insight.</h1>
+        <p className="text-ink-2">One sentence. Saying the trick in your own words is what makes it transfer to problems you haven't seen.</p>
+      </div>
+
+      <div>
+        <label htmlFor="insight" className="mb-2 block text-lg font-bold">
+          The trick was...
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id="insight"
+            value={insight}
+            onChange={(e) => setInsight(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && insight.trim() && !score && submit()}
+            disabled={!!score}
+            placeholder="because the list is sorted, ..."
+            className="min-w-0 flex-1 rounded-md border border-rule bg-white px-3 py-2.5 text-[1.05rem] focus:border-cobalt focus:outline-none"
+          />
+          {!score && (
+            <button className="btn btn-primary" onClick={submit} disabled={busy || insight.trim().length < 3}>
+              {busy ? "Checking" : "Compare"}
+            </button>
+          )}
+        </div>
+        {score && (
+          <div className="mt-4 space-y-3">
+            <p className={`rounded-lg px-4 py-3 ${score.verdict === "nailed" ? "bg-right-wash" : score.verdict === "close" ? "bg-amber-wash" : "bg-wrong-wash"}`}>
+              <strong>{score.verdict === "nailed" ? "Nailed it." : score.verdict === "close" ? "Close." : "Different idea."}</strong> {score.feedback}
+            </p>
+            <div className="sheet-plain px-4 py-3">
+              <p className="text-sm font-semibold text-ink-2">The crux</p>
+              <p className="mt-1 text-[1.05rem]">{p.crux}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-lg font-bold">Where it broke</h2>
+        {mistake ? (
+          <div className="rounded-lg border border-rule bg-white px-4 py-3">
+            <p className="font-bold">{MISTAKE_LABELS[mistake].label}</p>
+            <p className="text-ink-2">{diagnosis.explanation ?? diagnosis.reasons[0]}</p>
+            <p className="mt-2">{MISTAKE_LABELS[mistake].advice}</p>
+          </div>
+        ) : (
+          <p className="text-ink-2">{attempt.hintsUsed > 1 ? `No mistake to log; you used ${attempt.hintsUsed} hints, so this family comes back sooner.` : "Nothing broke. This problem's family comes back later as a sibling to make sure it sticks."}</p>
+        )}
+        <details className="text-[0.95rem]" open={corrected ? false : undefined}>
+          <summary className="cursor-pointer font-semibold text-cobalt">{corrected ? "Tagged. Change it again" : "Not right? Tag it yourself"}</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {MISTAKES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => correct(m)}
+                className={`rounded-full border-[1.5px] px-3 py-1.5 text-sm font-semibold ${mistake === m ? "border-cobalt bg-cobalt-wash" : "border-rule bg-white hover:border-ink-2"}`}
+              >
+                {MISTAKE_LABELS[m].short}
+              </button>
+            ))}
+            {attempt.solved && (
+              <button type="button" onClick={() => correct(null)} className="rounded-full border-[1.5px] border-rule bg-white px-3 py-1.5 text-sm font-semibold hover:border-ink-2">
+                No mistake
+              </button>
+            )}
+          </div>
+        </details>
+        {!attempt.solved && work && p.solution && (
+          <details>
+            <summary className="cursor-pointer font-semibold text-cobalt">See a reference solution</summary>
+            <div className="mt-2">
+              <Pre>{p.solution}</Pre>
+            </div>
+          </details>
+        )}
+      </div>
+
+      <button className="btn btn-primary" onClick={onDone} disabled={!score}>
+        Finish today
+      </button>
+    </section>
+  );
+}
+
+function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: SpotAnswer[]; attempt: AttemptRecord | null }) {
+  const learner = useLearner();
+  const today = dateKey();
+  const minutes = Math.floor((learner.days[today]?.activeMs ?? 0) / 60000);
+  const streak = currentStreak(learner, today);
+  const right = answers.filter((a) => a.chosen === a.pattern).length;
+  const missedPatterns = useMemo(() => [...new Set(answers.filter((a) => a.chosen !== a.pattern).map((a) => a.pattern))], [answers]);
+  return (
+    <section className="mx-auto max-w-2xl space-y-6">
+      <h1 className="text-3xl font-extrabold tracking-tight">Done for today.</h1>
+      <dl className="grid grid-cols-3 gap-3">
+        <div className="sheet-plain px-4 py-3">
+          <dt className="text-sm text-ink-2">Streak</dt>
+          <dd className="text-2xl font-extrabold">{streak} day{streak === 1 ? "" : "s"}</dd>
+        </div>
+        <div className="sheet-plain px-4 py-3">
+          <dt className="text-sm text-ink-2">Active today</dt>
+          <dd className="text-2xl font-extrabold">{minutes} min</dd>
+        </div>
+        <div className="sheet-plain px-4 py-3">
+          <dt className="text-sm text-ink-2">Patterns spotted</dt>
+          <dd className="text-2xl font-extrabold">
+            {right}/{answers.length}
+          </dd>
+        </div>
+      </dl>
+      <ul className="list-disc space-y-1 pl-5 text-[1.05rem]">
+        {missedPatterns.length > 0 && <li>Tomorrow's Spot the pattern leans on {missedPatterns.map((p) => patternById[p].name.toLowerCase()).join(", ")}.</li>}
+        {attempt?.mistake && <li>Your "{MISTAKE_LABELS[attempt.mistake].short.toLowerCase()}" mistake comes back as tomorrow's warm-up.</li>}
+        {attempt && <li>{problemById[attempt.problemId].title} returns as a sibling problem when it's due for review.</li>}
+        {plan.mode === "busy" && <li>Busy-day sessions keep your streak. One a week counts toward the guarantee.</li>}
+      </ul>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/progress" className="btn btn-primary">
+          See your progress
+        </Link>
+        <Link href="/daily" className="btn btn-quiet">
+          Play today's Daily Crux
+        </Link>
+      </div>
+    </section>
+  );
+}
