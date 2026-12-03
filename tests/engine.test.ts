@@ -49,16 +49,10 @@ describe("bank", () => {
       for (const f of families) expect(ps.filter((q) => q.family === f).length).toBeGreaterThanOrEqual(2);
     }
   });
-  it("never ships held-out solutions to the client", () => {
-    for (const p of bank.problems.filter((q) => q.pool === "assessment")) {
-      expect(p.solution).toBeNull();
-      for (const t of p.tests) expect(t.expected).toBeUndefined();
-    }
-  });
-  it("forms only reference held-out content", () => {
-    for (const form of Object.values(bank.forms)) {
-      for (const id of form.problems) expect(problemById[id].pool).toBe("assessment");
-    }
+  it("ships no held-out content to the client at all", () => {
+    expect(bank.problems.every((q) => q.pool === "practice")).toBe(true);
+    expect(bank.spot.every((s) => s.pool === "practice" && !s.id.startsWith("as-"))).toBe(true);
+    expect("forms" in bank).toBe(false);
   });
 });
 

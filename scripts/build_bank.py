@@ -30,7 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
-OUT = ROOT / "src" / "content" / "bank.json"
+OUT = ROOT / "src" / "content" / "bank.json"  # client bundle: practice content only
+HELDOUT = ROOT / "src" / "server" / "heldout.json"  # server only: baseline/final forms
 FIXTURE = ROOT / "tests" / "fixtures" / "reference-solutions.json"  # test-only; never imported by the app
 sys.path.insert(0, str(ROOT / "public" / "runner"))
 import cruxgen  # noqa: E402
@@ -317,12 +318,6 @@ def main() -> int:
             warn(f"family {fam} has no sibling yet")
 
     fixtures = {p["id"]: p.pop("_reference") for p in problems}
-    bank = {
-        "patterns": patterns_mod.PATTERNS,
-        "forms": patterns_mod.FORMS,
-        "problems": problems,
-        "spot": spot,
-    }
     for form, spec in patterns_mod.FORMS.items():
         for pid in spec["problems"]:
             match = [p for p in problems if p["id"] == pid]
@@ -333,9 +328,22 @@ def main() -> int:
             if not match or match[0]["pool"] != "assessment":
                 err(f"form {form}: {sid} is not an assessment spot item")
 
-    body = json.dumps(bank, separators=(",", ":"), sort_keys=True)
-    bank["version"] = hashlib.sha256(body.encode()).hexdigest()[:12]
+    # The client bundle gets practice content only. Held-out content lives in a
+    # server-only file and reaches the browser only when a test starts, without answers.
+    bank = {
+        "patterns": patterns_mod.PATTERNS,
+        "problems": [p for p in problems if p["pool"] == "practice"],
+        "spot": [s for s in spot if s["pool"] == "practice"],
+    }
+    heldout = {
+        "forms": patterns_mod.FORMS,
+        "problems": [p for p in problems if p["pool"] == "assessment"],
+        "spot": [s for s in spot if s["pool"] == "assessment"],
+    }
+    body = json.dumps([bank, heldout], separators=(",", ":"), sort_keys=True)
+    bank["version"] = heldout["version"] = hashlib.sha256(body.encode()).hexdigest()[:12]
     text = json.dumps(bank, indent=1, sort_keys=True) + "\n"
+    heldout_text = json.dumps(heldout, indent=1, sort_keys=True) + "\n"
 
     for w in warnings:
         print(f"  warn  {w}")
@@ -351,14 +359,16 @@ def main() -> int:
         print(f"\nFAILED with {len(errors)} error(s)")
         return 1
     if check_only:
-        current = OUT.read_text() if OUT.exists() else ""
-        if current != text:
-            print("bank.json is out of date: run `npm run content:build`")
+        current = (OUT.read_text() if OUT.exists() else "", HELDOUT.read_text() if HELDOUT.exists() else "")
+        if current != (text, heldout_text):
+            print("bank.json or heldout.json is out of date: run `npm run content:build`")
             return 1
         print("bank.json is up to date")
         return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(text)
+    HELDOUT.parent.mkdir(parents=True, exist_ok=True)
+    HELDOUT.write_text(heldout_text)
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(json.dumps(fixtures, indent=1, sort_keys=True) + "\n")
     print(f"wrote {OUT.relative_to(ROOT)} (version {bank['version']})")

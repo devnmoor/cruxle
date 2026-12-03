@@ -11,7 +11,7 @@ import type { MistakeType, PatternId, TestCategory } from "@/lib/bank";
 
 export interface TestOutcome {
   cat: TestCategory;
-  status: "passed" | "wrong" | "error" | "timeout";
+  status: "passed" | "wrong" | "error" | "timeout" | "ran";
 }
 
 export interface AttemptSignals {

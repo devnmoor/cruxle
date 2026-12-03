@@ -18,7 +18,7 @@ npm install        # also copies the Pyodide runtime into public/pyodide
 npm run dev        # http://localhost:3000
 ```
 
-Optional: copy `.env.example` to `.env.local` and set `ANTHROPIC_API_KEY` to turn on the AI coach. Without it, hints come from the built-in hint ladder and diagnosis/debrief use rule-based fallbacks.
+Copy `.env.example` to `.env.local`. `ANTHROPIC_API_KEY` is optional and turns on the AI coach; without it, hints come from the built-in hint ladder and diagnosis/debrief use rule-based fallbacks. `CRUXLE_SIGNING_SECRET` is required for the baseline and final tests in production (`npm start` or a deploy); `npm run dev` uses a development secret.
 
 ## Commands
 
@@ -34,6 +34,8 @@ Optional: copy `.env.example` to `.env.local` and set `ANTHROPIC_API_KEY` to tur
 
 - **Content:** 54 original problems (48 practice in 24 sibling families, 6 held out for the baseline and final), 88 Spot the pattern items, 40 warm-up questions, across 8 patterns: two pointers, sliding window, hash map, binary search, BFS/DFS, heap, intervals, 1-D DP. Every answer key is verified against an independent brute force on 300 random inputs.
 - **Judge:** Python 3.14 in the browser via Pyodide in a Web Worker, with per-test time limits, so "correct but too slow" is detectable.
+- **Server-graded baseline and final:** held-out problems never ship in the browser bundle. They're served when the clock starts, without answers; the browser sends output hashes and the server grades them, returning a signed score receipt.
+- **Shareable Daily Crux:** share links unfurl as an image of the player's grid; the app installs to a phone's home screen.
 - **Engine:** Bayesian Knowledge Tracing, FSRS (via `ts-fsrs`), rule + AI mistake diagnosis, an interleaving session planner, Readiness and Unseen Problem scores, guarantee rules, learning-habit insights.
 
 ```
@@ -42,6 +44,7 @@ scripts/            build_bank.py (validator + compiler), copy-pyodide.mjs
 public/runner/      judge worker, harness.py, cruxgen.py
 src/lib/engine/     pure, tested learning engine
 src/lib/coach/      AI coach (server) + client with fallbacks
+src/server/         held-out tests (server only) + signed grading
 src/app/            pages and API routes
 tests/              engine tests, Pyodide harness tests
 docs/               concept, strategy, architecture, content guide, pilot plan
@@ -51,10 +54,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/CONTENT_GUIDE.md](doc
 
 ## Deploy
 
-Any Node host works; Vercel is the simplest (`npm install` runs the Pyodide copy step automatically). Set `NEXT_PUBLIC_SITE_URL` so Daily Crux share links point at your domain. Before charging money, do the pre-launch items in [ARCHITECTURE.md](docs/ARCHITECTURE.md#before-a-paid-launch).
+Any Node host works; Vercel is the simplest (`npm install` runs the Pyodide copy step automatically). Set `NEXT_PUBLIC_SITE_URL` (share links and preview images) and `CRUXLE_SIGNING_SECRET` (baseline/final tests). Before charging money, do the pre-launch items in [ARCHITECTURE.md](docs/ARCHITECTURE.md#before-a-paid-launch).
 
 ## Status
 
-Working MVP, December 2026. Progress is stored in the browser (export/import on the Progress page). Accounts, server-side grading of held-out tests, and payments come next; see the roadmap in [STRATEGY.md](docs/STRATEGY.md#roadmap).
+Working MVP, December 2026. Progress is stored in the browser (export/import on the Progress page). Baseline and final tests are graded on the server. Accounts and payments come next; see the roadmap in [STRATEGY.md](docs/STRATEGY.md#roadmap).
 
 © 2026 Nora Moor. All rights reserved. "Cruxle" is a working name.

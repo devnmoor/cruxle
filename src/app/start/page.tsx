@@ -1,13 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { AssessmentRunner, type AssessmentOutcome } from "@/components/AssessmentRunner";
+import type { AssessmentRaw } from "@/components/AssessmentRunner";
+import { ServerTest } from "@/components/ServerTest";
 import { AppHeader } from "@/components/ui";
-import { bank } from "@/lib/bank";
 import { GUARANTEE } from "@/lib/engine/guarantee";
 import { dateKey } from "@/lib/engine/rng";
-import { assessmentResult } from "@/lib/engine/scoring";
-import { applySpotAnswer, type Goal } from "@/lib/engine/state";
+import type { AssessmentResult, Goal } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
 
 const GOALS: { id: Goal; label: string }[] = [
@@ -41,16 +40,10 @@ export default function StartPage() {
     );
   }
 
-  const form = bank.forms[learner.program.formOrder[0]];
-
-  function complete(o: AssessmentOutcome) {
-    const today = dateKey();
-    const result = assessmentResult(learner.program.formOrder[0], today, o.problems, o.spot);
-    updateLearner((s) => {
-      let next = s;
-      for (const r of o.spotRaw) next = applySpotAnswer(next, { ...r, at: new Date().toISOString(), context: "assessment", timerOn: true });
-      return { ...next, program: { ...next.program, baseline: result, startedOn: today } };
-    });
+  function complete(result: AssessmentResult, _raw: AssessmentRaw) {
+    // Held-out answers stay on the server, so test answers don't feed the skill model;
+    // the baseline only sets the starting score and the program start date.
+    updateLearner((s) => ({ ...s, program: { ...s.program, baseline: result, startedOn: dateKey() } }));
     setStep("result");
   }
 
@@ -92,12 +85,10 @@ export default function StartPage() {
         )}
 
         {step === "test" && (
-          <AssessmentRunner
+          <ServerTest
+            form={learner.program.formOrder[0]}
             title="Day 1 baseline"
-            minutes={form.minutes}
-            spotIds={form.spot}
-            problemIds={form.problems}
-            onComplete={complete}
+            onGraded={complete}
             intro={
               <>
                 <p>This is your starting score. It's meant to be hard, and a low score is fine: it's only where you start.</p>

@@ -176,7 +176,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
               index={si}
               total={plan.spot.length}
               onDone={(r: SpotResult) => {
-                const ans: SpotAnswer = { ...r, at: new Date().toISOString(), context: "session", timerOn };
+                const ans: SpotAnswer = { ...r, pattern: spotById[r.itemId].pattern, at: new Date().toISOString(), context: "session", timerOn };
                 spotAnswers.current.push(ans);
                 updateLearner((s) => applySpotAnswer(s, ans));
                 if (si + 1 < plan.spot.length) setSi(si + 1);
