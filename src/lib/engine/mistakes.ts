@@ -406,6 +406,25 @@ export function openByPattern(log: MistakeEntry[]): { pattern: PatternId; entrie
   return [...m.entries()].map(([pattern, entries]) => ({ pattern, entries }));
 }
 
+/** What an explanation needs from the learner's history: their last wrong answer, and for warm-ups the seed of the options they saw. */
+export function explainContextFor(state: LearnerState, key: string): { pick?: number; seed?: string; mistake?: MistakeType | null; testsPassed?: number; testsTotal?: number } {
+  const entry = mistakeLog(state).find((e) => e.key === key);
+  const ref = parseKey(key);
+  let seed: string | undefined;
+  if (ref?.kind === "crux") {
+    const w = [...state.warmupLog].reverse().find((x) => x.kind === "crux" && x.refId === ref.problemId && (entry?.lastWrongPick === undefined || !x.correct));
+    seed = w?.itemId;
+  }
+  const saved = state.notebook.find((e) => e.id === key);
+  return {
+    pick: entry?.lastWrongPick ?? saved?.pick,
+    seed,
+    mistake: entry?.mistake,
+    testsPassed: entry?.testsPassed,
+    testsTotal: entry?.testsTotal,
+  };
+}
+
 export function problemOf(key: string): Problem | null {
   const ref = parseKey(key);
   return ref ? problemById[ref.problemId] : null;

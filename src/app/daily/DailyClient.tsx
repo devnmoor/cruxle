@@ -5,6 +5,7 @@ import { ThinkingPath } from "@/components/ThinkingPath";
 import { AppHeader } from "@/components/ui";
 import { problemById, STEP_LABELS } from "@/lib/bank";
 import { dailyNumber, dailyProblem, dailyScore, dailyStats, formatClock, resultCode, shareText, tile, DAILY_SIZE } from "@/lib/engine/daily";
+import { stepKey } from "@/lib/engine/mistakes";
 import { dateKey } from "@/lib/engine/rng";
 import { applyStepAnswer, stepAnswerFrom, type DailyResult } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
@@ -132,6 +133,14 @@ function Results({ result }: { result: DailyResult }) {
             <li key={i}>
               {tile(a)} <span className="font-semibold">{STEP_LABELS[a.step].label}</span>
               <span className="text-ink-2">{a.tries <= 1 ? ": first try" : `: ${a.tries} tries`}</span>
+              {a.tries > 1 && problem && (
+                <>
+                  {" "}
+                  <Link href={`/explain?q=${encodeURIComponent(stepKey(problem.id, a.step))}`} className="text-sm font-semibold text-cobalt underline-offset-4 hover:underline">
+                    Explain step by step
+                  </Link>
+                </>
+              )}
             </li>
           ))}
         </ul>

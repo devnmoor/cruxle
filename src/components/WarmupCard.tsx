@@ -8,7 +8,7 @@ const pitfallById: Record<string, Pitfall & { problemId: string }> = Object.from
   bank.problems.flatMap((p) => p.pitfalls.map((pf) => [pf.id, { ...pf, problemId: p.id }])),
 );
 
-export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correct: boolean) => void }) {
+export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correct: boolean, pick?: number) => void }) {
   const q = useMemo(() => {
     if (item.kind === "pitfall") {
       const pf = pitfallById[item.refId];
@@ -58,7 +58,7 @@ export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correc
           <p className={`rounded-lg px-4 py-3 ${pick === q.answer ? "bg-right-wash" : "bg-wrong-wash"}`}>
             <strong>{pick === q.answer ? "Yes." : "Not quite."}</strong> {q.why}
           </p>
-          <button type="button" className="btn btn-primary" onClick={() => onDone(pick === q.answer)} autoFocus>
+          <button type="button" className="btn btn-primary" onClick={() => onDone(pick === q.answer, pick ?? undefined)} autoFocus>
             Next
           </button>
         </div>

@@ -143,7 +143,8 @@ function reasonStep(p: Problem, s: PathStep, focus: boolean): ReasonStep {
   const n = p.path!.n;
   const right = rightOptions(s);
   const best = right.find((o) => o.best) ?? right[0];
-  const step: ReasonStep = { kind: s.kind, label: STEP_LABELS[s.kind].label, question: s.prompt, answer: best.text, why: best.fb, focus };
+  const why = best.fb.replace(/^Right[.:]\s*/, "");
+  const step: ReasonStep = { kind: s.kind, label: STEP_LABELS[s.kind].label, question: s.prompt, answer: best.text, why: why.charAt(0).toUpperCase() + why.slice(1), focus };
   if (s.kind === "brute") {
     const c = complexityIn(best.text);
     const m = c ? costMath(c, n) : null;
@@ -192,7 +193,7 @@ export function explain(key: string, ctx: ExplainContext = {}): Explanation | nu
       whyWrong: picked !== undefined ? s.options[picked].fb : undefined,
       answers: right.map((o) => o.text),
       whyRight: (right.find((o) => o.best) ?? right[0]).fb,
-      advice: { title: `The habit: ${STEP_LABELS[s.kind].label.toLowerCase()}`, text: `${STEP_LABELS[s.kind].habit}.` },
+      advice: { title: `The ${STEP_LABELS[s.kind].label.toLowerCase()} habit`, text: `${STEP_LABELS[s.kind].habit}.` },
     };
   }
 

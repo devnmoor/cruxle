@@ -124,6 +124,10 @@ export function beatVoice(items: WItem[], beat: number[], said: Set<number> = ne
   const pick = fresh.length > 2 ? [fresh[0], ...fresh.slice(-1)] : fresh;
   // In a round, the action (the last note) says what happened; the first says what was checked.
   for (const x of pick) {
+    if (x.kind === "for" && !x.outcome) {
+      parts.push(x.say); // the loop is over: say so, not what a round does
+      continue;
+    }
     const calc = ACTION.has(x.kind) || x.kind === "for" ? stepCalc(x) : "";
     parts.push(calc ? `${x.note!.replace(/\.$/, "")}: ${calc}.` : x.note!);
   }

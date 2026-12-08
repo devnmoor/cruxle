@@ -5,6 +5,7 @@ import { SessionBar } from "@/components/SessionBar";
 import { MISTAKE_LABELS } from "@/lib/bank";
 import { currentStreak, guaranteeStatus, GUARANTEE } from "@/lib/engine/guarantee";
 import { topMistakes } from "@/lib/engine/insights";
+import { mistakeLog } from "@/lib/engine/mistakes";
 import { daysBetween, dateKey } from "@/lib/engine/rng";
 import { readiness } from "@/lib/engine/scoring";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
@@ -60,14 +61,17 @@ export default function TodayPage() {
   if (!hydrated) return <AppHeader />;
 
   const today = dateKey();
-  const log = learner.days[today];
-  const minutes = Math.floor((log?.activeMs ?? 0) / 60000);
+  const day = learner.days[today];
+  const minutes = Math.floor((day?.activeMs ?? 0) / 60000);
   const streak = currentStreak(learner, today);
   const ready = readiness(learner);
   const g = guaranteeStatus(learner, today);
   const lastUnseen = [learner.program.baseline?.date, ...learner.checkins.map((c) => c.date)].filter(Boolean).sort().pop();
   const checkinDue = !!learner.program.baseline && !!lastUnseen && daysBetween(lastUnseen, today) >= 7 && !learner.program.final;
   const mistakes = topMistakes(learner, new Date(Date.now() - 7 * 86400000).toISOString());
+  const log = mistakeLog(learner);
+  const open = log.filter((e) => e.status === "open").length;
+  const saved = learner.notebook.filter((e) => !e.deletedAt).length;
 
   return (
     <>
@@ -112,13 +116,13 @@ export default function TodayPage() {
 
         <section className="sheet-plain px-6 py-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="text-3xl font-extrabold tracking-tight">{log?.sessionDone ? "Today's session is done" : "Today's 20 minutes"}</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight">{day?.sessionDone ? "Today's session is done" : "Today's 20 minutes"}</h1>
             <span className="text-ink-2">{minutes} active min today</span>
           </div>
           <div className="my-5">
-            <SessionBar showNotes done={log?.sessionDone ? ["warmup", "think", "problem", "debrief"] : []} />
+            <SessionBar showNotes done={day?.sessionDone ? ["warmup", "think", "problem", "debrief"] : []} />
           </div>
-          {log?.sessionDone ? (
+          {day?.sessionDone ? (
             <p className="text-ink-2">
               Come back tomorrow for a new set. Want more today? Play the <Link className="font-semibold text-cobalt underline-offset-4 hover:underline" href="/daily">Daily Crux</Link>.
             </p>
@@ -133,6 +137,28 @@ export default function TodayPage() {
             </div>
           )}
         </section>
+
+        {log.length > 0 && (
+          <section className="flex flex-wrap items-center gap-4 rounded-lg border border-rule bg-white px-5 py-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold">{open > 0 ? `${open} mistake${open === 1 ? "" : "s"} to review` : "No open mistakes"}</h2>
+              <p className="text-ink-2">
+                {open > 0 ? "Each has a step-by-step explanation and a short video." : "Everything you've missed, you've since gotten right."}
+                {saved > 0 ? ` ${saved} saved in your notebook.` : ""}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Link href="/mistakes" className="btn btn-primary px-4 py-2">
+                Your mistakes
+              </Link>
+              {saved > 0 && (
+                <Link href="/notebook" className="btn btn-quiet px-4 py-2">
+                  Notebook
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="grid gap-4 sm:grid-cols-3">
           <div className="sheet-plain px-5 py-4">

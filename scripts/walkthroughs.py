@@ -675,12 +675,14 @@ def _short(stages: list[str]) -> str:
     return " = ".join([stages[0], stages[1], stages[-1]] if stages[1] != stages[-1] else [stages[0], stages[-1]])
 
 
-def note_for(notes: dict, line: int, outcome: bool | None) -> str | None:
+def note_for(notes: dict, line: int, outcome: bool | None, kind: str = "") -> str | None:
     n = notes.get(line)
     if n is None:
         return None
     if isinstance(n, dict):
         return n.get("yes" if outcome or outcome is None else "no")
+    if kind == "for" and outcome is False:
+        return None  # a loop header's note describes a round; on the final check the loop just ends
     return n
 
 
@@ -807,7 +809,7 @@ def narrate(step: Step, info: Info, notes: dict) -> dict:
         say = "Stop this loop early (break)."
     else:
         say = c.get("src", "")
-    note = note_for(notes, step.ev.line, outcome)
+    note = note_for(notes, step.ev.line, outcome, kind)
     if note:
         out["note"] = note
     out["say"] = say
