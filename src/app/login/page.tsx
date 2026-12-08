@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/ui";
 import { LoginClient } from "./LoginClient";
 
-export const metadata: Metadata = { title: "Sign in", description: "Sign in to keep your Cruxle progress on every device." };
+export const metadata: Metadata = { title: "Log in", description: "Log in to keep your Cruxle progress, mistake log and notebook on every device." };
 
 export default function LoginPage() {
   return (

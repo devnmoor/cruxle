@@ -183,3 +183,18 @@
     transition-duration: 0ms !important;
   }
 }
+
+/* Printing an explanation or the notebook: no header, every step open. */
+@media print {
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  details.print-open > :not(summary) {
+    display: block !important;
+  }
+  body {
+    background: white;
+  }
+}

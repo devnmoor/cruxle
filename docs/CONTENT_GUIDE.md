@@ -56,6 +56,32 @@ P("hm-pairs-a", n=100_000, unit="items",
 
 The build fails if a path has no `BEST` tool, no wrong tool, too few distractors, a correct tool whose cost is over budget, or a `SLOW` tool that actually fits. It warns if only one tool is correct.
 
+## Walkthroughs (`content/walkthroughs.py`)
+
+Every explanation in the mistake log ends with the reference solution running on a small example, one line at a time, and the explainer video narrates the same run. The build makes these automatically (`scripts/walkthroughs.py`): it runs the reference solution under a tracer and records every executed line with its computation (`s = nums[lo] + nums[hi] = 1 + 9 = 10`), `and`/`or` conditions clause by clause, comprehensions item by item, and the variables each line changed. Long loops are compressed: the first rounds, any round that takes a new branch and the last round are shown in full, and the rest become a table. The numbers are never typed by hand.
+
+What you write is the *why*, for the lines that need it:
+
+```python
+"tp-pair-a": {
+    "args": [[1, 3, 4, 6, 9], 9],          # optional: a custom example (checked against the brute force)
+    "notes": {
+        "s = nums[lo] + nums[hi]": "Add the two ends.",
+        "if s < target": {"yes": "Too small.", "no": "Too big."},   # chosen by how the check came out
+        "lo += 1": "nums[lo] can't reach the target even with the largest number left, so drop it.",
+        "@12": "Add the last block's length.",  # by line number, when the text appears twice
+    },
+    "windows": [["nums", "lo", "hi"]],      # shade the range between two pointers
+},
+```
+
+- Without `args`, the first test with literal arguments is used (`"example": 2` picks another one). Pick an example that shows the idea in a handful of rounds: the build warns past 48 narrated steps.
+- A note's text must match exactly one line of the solution. Notes on a loop header describe one round, so they're dropped on the final check that ends the loop.
+- Write notes the way you'd say them out loud: they're read by the video's voice, followed by that line's numbers.
+- Pointers under lists (`lo`, `hi`, `i`) and highlighted grid cells (`(r, c)`) are found from the code's subscripts.
+
+The build fails if a note matches no line or several, an example disagrees with the brute force, or the traced run doesn't return the reference answer. `tests/mistakes.test.ts` checks that every walkthrough replays to its answer and every video fits in two minutes.
+
 ## Held-out read-and-plan items (`content/heldout_items.py`)
 
 `A(id, n=..., unit=..., statement=..., tools=[(text, complexity, verdict), ...])`: a short problem answered with the budget and tool steps only, in test mode. Items listed in `content/patterns.py` `FORMS` are served by the server for the baseline and final and never ship to the browser. Keep forms A and B matched in patterns and difficulty.

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
+import { safeNext } from "@/lib/auth";
 import { serverSupabase } from "@/lib/supabase/server";
 
-/** Where Google, GitHub and email sign-in links come back to: trade the code for a session. */
+/** Where Google, GitHub, email confirmation and password-reset links come back to: trade the code for a session. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const nextParam = url.searchParams.get("next") ?? "/today";
   // Only same-site paths, never a full URL from the query string.
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/today";
+  const next = safeNext(url.searchParams.get("next"));
   const supabase = await serverSupabase();
   if (code && supabase) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);

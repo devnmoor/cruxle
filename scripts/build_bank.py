@@ -12,6 +12,9 @@ Nothing ships unless it passes these checks:
     too slow" diagnosis possible);
   * every practice problem has a thinking path whose verdicts agree with the
     computed budget (nothing marked "correct" is over budget, and vice versa);
+  * every practice problem has a narrated walkthrough of its reference solution
+    on a small example (src/content/walkthroughs.json), whose answer matches the
+    brute force and whose notes each point at exactly one line;
   * held-out assessment content never shares a family with practice content.
 
 Usage:
@@ -34,10 +37,12 @@ CONTENT = ROOT / "content"
 OUT = ROOT / "src" / "content" / "bank.json"  # client bundle: practice content only
 HELDOUT = ROOT / "src" / "server" / "heldout.json"  # server only: baseline/final forms
 FIXTURE = ROOT / "tests" / "fixtures" / "reference-solutions.json"  # test-only; never imported by the app
+WALK = ROOT / "src" / "content" / "walkthroughs.json"  # client, loaded only when an explanation opens
 sys.path.insert(0, str(ROOT / "public" / "runner"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import cruxgen  # noqa: E402
 import paths as pathlib_  # noqa: E402  (thinking-path generator)
+import walkthroughs as walk_  # noqa: E402  (narrated traces)
 
 PATTERN_IDS = {
     "two_pointers",
@@ -256,6 +261,7 @@ def build_problem(p: dict) -> dict | None:
         "hints": [h.strip() for h in p["hints"]],
         "solution": p["solution"].strip() + "\n" if p["pool"] == "practice" else None,
         "_reference": p["solution"].strip() + "\n",
+        "_fns": (sol, brute),
         "tests": tests_out,
         "pitfalls": pitfalls,
     }
@@ -324,6 +330,24 @@ def main() -> int:
         if n < 2:
             warn(f"family {fam} has no sibling yet")
 
+    # Narrated walkthroughs: one per practice problem, traced on a small example.
+    walk_specs = load_module(CONTENT / "walkthroughs.py").WALKTHROUGHS
+    walks = {}
+    for p in problems:
+        sol, brute = p.pop("_fns")
+        if p["pool"] != "practice":
+            continue
+        spec = walk_specs.pop(p["id"], {})
+        try:
+            w = walk_.walkthrough(p, spec, sol, brute, err, warn)
+        except Exception as e:  # noqa: BLE001
+            err(f"{p['id']}: walkthrough failed: {type(e).__name__}: {e}")
+            continue
+        if w:
+            walks[p["id"]] = w
+    for orphan in walk_specs:
+        err(f"walkthrough notes for {orphan} don't match any practice problem")
+
     fixtures = {p["id"]: p.pop("_reference") for p in problems}
     for form, spec in patterns_mod.FORMS.items():
         for pid in spec["problems"]:
@@ -350,6 +374,7 @@ def main() -> int:
     bank["version"] = heldout["version"] = hashlib.sha256(body.encode()).hexdigest()[:12]
     text = json.dumps(bank, indent=1, sort_keys=True) + "\n"
     heldout_text = json.dumps(heldout, indent=1, sort_keys=True) + "\n"
+    walk_text = json.dumps({"version": bank["version"], "walkthroughs": walks}, separators=(",", ":"), sort_keys=True, ensure_ascii=False) + "\n"
 
     for w in warnings:
         print(f"  warn  {w}")
@@ -360,14 +385,15 @@ def main() -> int:
         counts[(p["pattern"], p["pool"])] = counts.get((p["pattern"], p["pool"]), 0) + 1
     print(f"\n{len(problems)} problems ({sum(1 for p in problems if p['pool']=='practice')} practice with thinking paths, "
           f"{sum(1 for p in problems if p['pool']=='assessment')} held-out), {len(items)} held-out approach items, "
-          f"{len(glossary)} glossary terms, {sum(len(p['pitfalls']) for p in problems)} warm-up questions")
+          f"{len(glossary)} glossary terms, {sum(len(p['pitfalls']) for p in problems)} warm-up questions, "
+          f"{len(walks)} walkthroughs ({sum(sum(1 for i in w['items'] if i['t'] == 'step') for w in walks.values())} narrated steps)")
     if errors:
         print(f"\nFAILED with {len(errors)} error(s)")
         return 1
     if check_only:
-        current = (OUT.read_text() if OUT.exists() else "", HELDOUT.read_text() if HELDOUT.exists() else "")
-        if current != (text, heldout_text):
-            print("bank.json or heldout.json is out of date: run `npm run content:build`")
+        current = tuple(f.read_text() if f.exists() else "" for f in (OUT, HELDOUT, WALK))
+        if current != (text, heldout_text, walk_text):
+            print("bank.json, heldout.json or walkthroughs.json is out of date: run `npm run content:build`")
             return 1
         print("bank.json is up to date")
         return 0
@@ -375,6 +401,7 @@ def main() -> int:
     OUT.write_text(text)
     HELDOUT.parent.mkdir(parents=True, exist_ok=True)
     HELDOUT.write_text(heldout_text)
+    WALK.write_text(walk_text)
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(json.dumps(fixtures, indent=1, sort_keys=True) + "\n")
     print(f"wrote {OUT.relative_to(ROOT)} (version {bank['version']})")

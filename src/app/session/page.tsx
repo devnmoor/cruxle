@@ -8,11 +8,13 @@ import { SessionBar, type StageId } from "@/components/SessionBar";
 import { ThinkingPath } from "@/components/ThinkingPath";
 import { AppHeader, Pre } from "@/components/ui";
 import { WarmupCard } from "@/components/WarmupCard";
+import { ExplainDialog } from "@/components/explain/ExplainDialog";
 import { MISTAKE_LABELS, MISTAKES, patternById, problemById, STEP_LABELS, type MistakeType } from "@/lib/bank";
 import { coachDebrief, coachDiagnose } from "@/lib/coach/client";
 import type { DebriefScore } from "@/lib/engine/debrief";
 import { diagnose, type Diagnosis } from "@/lib/engine/diagnosis";
 import { currentStreak } from "@/lib/engine/guarantee";
+import { codeKey } from "@/lib/engine/mistakes";
 import { buildSessionPlan, scaffoldLevel, type ScaffoldLevel, type SessionPlan } from "@/lib/engine/planner";
 import { dateKey } from "@/lib/engine/rng";
 import {
@@ -167,8 +169,8 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
             <WarmupCard
               key={plan.warmup[wi].id}
               item={plan.warmup[wi]}
-              onDone={(correct) => {
-                updateLearner((s) => resolveWarmup(s, plan.warmup[wi].id, correct, new Date()));
+              onDone={(correct, pick) => {
+                updateLearner((s) => resolveWarmup(s, plan.warmup[wi].id, correct, new Date(), pick));
                 if (wi + 1 < plan.warmup.length) setWi(wi + 1);
                 else nextAfter("warmup");
               }}
@@ -376,6 +378,13 @@ function Debrief({
             </div>
           </details>
         )}
+        {!attempt.solved && (
+          <div className="rounded-lg bg-cobalt-wash px-4 py-3">
+            <p className="font-semibold">This one is in your mistake log.</p>
+            <p className="text-[0.95rem] text-ink-2">See it solved one step at a time, with every computation, or as a short video. You can save it to your notebook.</p>
+            <ExplainDialog qkey={codeKey(p.id)} label="Explain it step by step" />
+          </div>
+        )}
       </div>
 
       <button className="btn btn-primary" onClick={onDone} disabled={!score}>
@@ -396,6 +405,7 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepA
     const misses = (["brute", "budget", "bottleneck"] as const).map((k) => ({ k, n: answers.filter((a) => a.step === k && a.tries > 1).length }));
     return misses.sort((a, b) => b.n - a.n)[0];
   }, [answers]);
+  const missedToday = answers.filter((a) => a.tries > 1).length + (attempt && !attempt.solved ? 1 : 0);
   return (
     <section className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Done for today.</h1>
@@ -422,8 +432,19 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepA
         {attempt && <li>{problemById[attempt.problemId].title} returns as a sibling problem when it's due for review.</li>}
         {plan.mode === "busy" && <li>Busy-day sessions keep your streak. One a week counts toward the guarantee.</li>}
       </ul>
+      {missedToday > 0 && (
+        <div className="rounded-lg bg-cobalt-wash px-5 py-4">
+          <p className="font-bold">
+            {missedToday} question{missedToday === 1 ? "" : "s"} you missed today {missedToday === 1 ? "is" : "are"} in your mistake log.
+          </p>
+          <p className="text-ink-2">Each one has a step-by-step explanation and a short video. Save the ones worth keeping to your notebook.</p>
+          <Link href="/mistakes" className="btn btn-primary mt-3">
+            Review your mistakes
+          </Link>
+        </div>
+      )}
       <div className="flex flex-wrap gap-3">
-        <Link href="/progress" className="btn btn-primary">
+        <Link href="/progress" className={missedToday > 0 ? "btn btn-quiet" : "btn btn-primary"}>
           See your progress
         </Link>
         <Link href="/daily" className="btn btn-quiet">

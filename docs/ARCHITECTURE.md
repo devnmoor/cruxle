@@ -5,7 +5,8 @@ Browser                                              Server (Next.js on Vercel o
 +--------------------------------------------------+   +--------------------------------------------+
 | Pages (React 19, App Router)                     |   | /api/coach/{hint,debrief,diagnose}         |
 |   /  /daily  /today  /session  /start  /toolbox  |-->|   Anthropic API (optional) + guards        |
-|   /checkin  /final  /progress  /login            |   | /api/assessment/{start,check,grade}        |
+|   /checkin  /final  /progress  /mistakes         |   | /api/assessment/{start,check,grade}        |
+|   /explain  /notebook  /signup  /login  /account |   | /api/account/delete  (secret key)          |
 | ThinkingPath: brute force, budget, bottleneck,   |   |   held-out tests, HMAC-signed              |
 |   tool (learn and test modes)                    |   | /api/results  stores verified scores       |
 | Glossary panel: tappable terms, one per page     |   | /auth/callback  sign-in code exchange      |
@@ -61,7 +62,10 @@ Everything is stateless, so it runs on serverless hosts. Learner code still runs
 | `scheduler.ts` | FSRS via `ts-fsrs` (day-level, no minute steps) for `family:<family>` (returns as a sibling) and `reason:<pattern>` cards. |
 | `planner.ts` | Builds the day: warm-ups from your mistake queue, quick thinking paths (2, or 3 on a busy day) on different patterns weighted to weak or due ones, and one coding problem: a due sibling first, otherwise the problem closest to a 70% solve chance under a logistic ability model. `scaffoldLevel` sets how much help the coding problem's plan gets (guided, lighter, independent). |
 | `scoring.ts` | The Unseen Problem Score (75 coding, 25 read-and-plan: 40% budget, 60% tool per item) and the Readiness Score (capped at 60 without unseen-problem evidence). |
-| `merge.ts` | Combines two copies of progress (unions of logs, larger activity per day, the better-supported skill estimate, the earliest baseline and final, resets win). Tested in `tests/merge.test.ts`. |
+| `merge.ts` | Combines two copies of progress (unions of logs, larger activity per day, the better-supported skill estimate, the earliest baseline and final, the latest notebook change per entry, resets win). Tested in `tests/merge.test.ts` and `tests/mistakes.test.ts`. |
+| `mistakes.ts` | The mistake log, built from the logs above (path steps, coding attempts, warm-up answers, retries) as one entry per question key (`step:<problem>:<step>`, `code:<problem>`, `pf:<pitfall>`, `crux:<problem>`), with its status (open, fixed by a later right answer, or marked understood) and the statistics on the Mistakes page. Baseline and final tests are never included. |
+| `explain.ts` | Explanations for any question key: the question with every option, the learner's wrong answer and why, the four reasoning steps with the running-time arithmetic (`costMath`), the crux and advice. |
+| `video.ts` | The explainer video's timeline from an explanation and its walkthrough: scenes with captions and spoken lines, the code run in beats (one per loop round), fitted under two minutes by dropping the least important beats. |
 | `guarantee.ts` | 42-day program, 20 active minutes a day, one busy day a week, 4 repairs, the week-1 baseline adjustment, and the outcome. All thresholds are in one `GUARANTEE` object. |
 | `daily.ts` | The daily problem (same for everyone, cycling through every practice problem before repeating), tiles by tries per step, share text and codes, and stats. |
 | `insights.ts` | "Budget is your strongest step; bottleneck is your weakest", "you rush when timed", "X fades after a week away", and per-pattern skill sentences. |
@@ -77,9 +81,18 @@ Everything is stateless, so it runs on serverless hosts. Learner code still runs
 
 Enabled when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are set; otherwise every account feature renders nothing. Setup: [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
-- **Sign-in:** `/login` (Google, GitHub, emailed link) via `@supabase/ssr`; providers return to `/auth/callback`, which exchanges the code for a session cookie. `src/proxy.ts` refreshes sessions on page and API requests (static assets and the Python runtime are excluded).
+- **Sign-up and sign-in:** `/signup` (name, email and password, or Google/GitHub; the name is stored as `display_name` in the user's metadata and in the learner's profile), `/login` (password, emailed link, or a password reset), all via `@supabase/ssr`. Providers, email confirmations and reset links return to `/auth/callback`, which exchanges the code for a session cookie and only redirects to same-site paths (`safeNext` in `src/lib/auth.ts`). `src/proxy.ts` refreshes sessions on page and API requests (static assets and the Python runtime are excluded).
+- **Account page:** `/account` (name, ways to log in, change password at `/account/password`, sync status, download my data, delete account). Deletion is `POST /api/account/delete`: the server checks the session and deletes the user with the secret key; the tables cascade.
 - **Sync:** progress stays local-first. When signed in, `sync.ts` checks the saved row's `updated_at` on sign-in, on returning to the tab and a few seconds after changes; if it changed, it downloads and merges (`merge.ts`), then uploads if anything is new. "Erase progress" records a reset that other devices honor. `tests/sync.test.ts` runs two simulated devices against one account.
 - **Data:** `supabase/migrations/0001_init.sql`. `learner_state` (one JSON row per user; users read and write only their own row) and `assessment_results` (users read theirs; only the server writes, via `/api/results`, after `verifyReceipt` checks the grading signature; one baseline and one final per account; a final must use the other form and come later; a receipt can be saved once). The policies were checked on Postgres 16 with a stand-in `auth` schema: another user can't read, overwrite or insert rows, and no browser can write a score.
+
+## Mistake log, explanations, videos and notebook
+
+- **Data.** The learner document gained `warmupLog` (warm-up answers), `reviewLog` (retries from the mistake log, kept apart from `pathLog` so they fix a mistake without counting as fresh evidence for skills or insights), `notebook` (saved explanations and the learner's notes; deletions are tombstones so they spread across devices) and `cleared` ("I've got it now" marks). All of it syncs and merges like the rest.
+- **Walkthroughs.** `scripts/walkthroughs.py` traces each reference solution on a small example at build time and writes `src/content/walkthroughs.json` (about 35 KB compressed), which `src/lib/walkthrough.ts` loads only when an explanation opens. Each item is a step (the line, its computation in stages, an optional authored note, and the variables it changed), a table of compressed loop rounds, or a helper call. `replay()` rebuilds every variable at every step for the stepper and the video. Authoring: [CONTENT_GUIDE.md](CONTENT_GUIDE.md#walkthroughs-contentwalkthroughspy).
+- **Step by step** (`src/components/explain/StepByStep.tsx`): the question, the reasoning with a budget table, a stepper over the run (code with the current line, what it computed, every variable with list pointers, grid cells and maps drawn), every step as text, the takeaway.
+- **Video** (`VideoPlayer.tsx`, `draw.ts`): one canvas renderer draws each frame from the timeline at time t, at 1280×720 on wide screens and 720×960 on phones. Captions are drawn in; the voice is the browser's speech synthesis (`speakable()` turns code into words), and a line is allowed to finish before the next scene. "Download video" records the same canvas with `MediaRecorder` (MP4 where supported, otherwise WebM) in real time; the voice isn't in the file.
+- **Pages.** `/mistakes` (stats and the filterable log), `/explain?q=<key>[&view=video]`, `/notebook` (notes autosave; Markdown export of every saved explanation via `src/lib/notebookExport.ts`). The session debrief opens an explanation in a dialog (`ExplainDialog.tsx`) so the session isn't lost.
 
 ## The coach (`src/lib/coach/`, `src/app/api/coach/`)
 

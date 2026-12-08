@@ -16,7 +16,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { isEmptyLearner, mergeLearners } from "@/lib/engine/merge";
 import { createLearner, migrate, type LearnerState } from "@/lib/engine/state";
-import { getLearner, onLearnerChange, replaceLearner } from "@/lib/store";
+import { getLearner, onLearnerChange, replaceLearner, updateLearner } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 
@@ -25,11 +25,15 @@ export type SyncStatus = "off" | "loading" | "signed-out" | "syncing" | "synced"
 export interface AccountState {
   status: SyncStatus;
   email: string | null;
+  name: string | null;
+  /** How the account signs in: "email" (password or link), "google", "github". */
+  providers: string[];
+  createdAt: string | null;
   lastSyncedAt: number | null;
   error: string | null;
 }
 
-let account: AccountState = { status: supabaseConfigured ? "loading" : "off", email: null, lastSyncedAt: null, error: null };
+let account: AccountState = { status: supabaseConfigured ? "loading" : "off", email: null, name: null, providers: [], createdAt: null, lastSyncedAt: null, error: null };
 const listeners = new Set<() => void>();
 function set(patch: Partial<AccountState>) {
   account = { ...account, ...patch };
@@ -141,6 +145,24 @@ async function sendReceipts(s: LearnerState) {
   }
 }
 
+function userFields(u: User): Pick<AccountState, "email" | "name" | "providers" | "createdAt"> {
+  const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+  const name = [meta.display_name, meta.full_name, meta.name, meta.user_name].find((x) => typeof x === "string" && x.trim()) as string | undefined;
+  const providers = [...new Set([...(u.identities ?? []).map((i) => i.provider), ...((u.app_metadata?.providers as string[] | undefined) ?? [])])];
+  return { email: u.email ?? null, name: name?.trim() ?? null, providers, createdAt: u.created_at ?? null };
+}
+
+/** Re-reads the signed-in user (after a name or password change). */
+export async function refreshUser() {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { data } = await sb.auth.getUser();
+  if (data.user) {
+    user = data.user;
+    set(userFields(data.user));
+  }
+}
+
 let started = false;
 
 /** Called once, from the root layout. Does nothing when accounts aren't configured. */
@@ -156,10 +178,15 @@ export function startSync() {
     if (!next) {
       remoteSeenAt = null;
       pushedLocalAt = null;
-      set({ status: "signed-out", email: null, lastSyncedAt: null });
+      set({ status: "signed-out", email: null, name: null, providers: [], createdAt: null, lastSyncedAt: null });
       return;
     }
-    set({ email: next.email ?? null });
+    set(userFields(next));
+    // Keep the learner's display name in their progress too, so it shows offline.
+    const name = userFields(next).name;
+    if (name && getLearner().profile.name !== name && !getLearner().profile.name) {
+      updateLearner((st) => ({ ...st, profile: { ...st.profile, name } }));
+    }
     if (switched || event === "SIGNED_IN") {
       remoteSeenAt = null;
       pushedLocalAt = null;

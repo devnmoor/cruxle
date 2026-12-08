@@ -46,8 +46,20 @@ export function getLearner(): LearnerState {
   return current;
 }
 
+/**
+ * Every change gets a later updatedAt than the one before (even within the same
+ * millisecond, or after merging a copy stamped by a clock that runs ahead), since
+ * sync uses it to tell whether there's anything new to upload.
+ */
+function nextStamp(prev?: string): string {
+  const now = Date.now();
+  const last = prev ? Date.parse(prev) : NaN;
+  return new Date(Number.isFinite(last) && last >= now ? last + 1 : now).toISOString();
+}
+
 export function updateLearner(fn: (s: LearnerState) => LearnerState) {
-  current = { ...fn(getLearner()), updatedAt: new Date().toISOString() };
+  const prev = getLearner();
+  current = { ...fn(prev), updatedAt: nextStamp(prev.updatedAt) };
   write(current);
   listeners.forEach((l) => l());
 }

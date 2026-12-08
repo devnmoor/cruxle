@@ -16,6 +16,8 @@ export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
 const NAV = [
   { href: "/today", label: "Today" },
   { href: "/daily", label: "Daily Crux" },
+  { href: "/mistakes", label: "Mistakes" },
+  { href: "/notebook", label: "Notebook" },
   { href: "/toolbox", label: "Toolbox" },
   { href: "/progress", label: "Progress" },
 ];

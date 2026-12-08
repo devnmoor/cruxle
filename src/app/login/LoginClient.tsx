@@ -1,132 +1,181 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { signOut, useAccount } from "@/lib/sync";
+import { authMessage, callbackUrl, Divider, inputCls, NotConfigured, OAuthButtons, PasswordField, safeNext } from "@/components/AuthBits";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
+import { signOut, useAccount } from "@/lib/sync";
 
-type Provider = "google" | "github";
+type Mode = "password" | "link" | "reset";
 
 export function LoginClient() {
   const params = useSearchParams();
+  const router = useRouter();
   const account = useAccount();
-  const nextParam = params.get("next") ?? "/today";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/today";
+  const next = safeNext(params.get("next"));
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "reset" ? "reset" : "password");
   const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState<null | Provider | "email">(null);
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<null | "link" | "reset">(null);
   const [error, setError] = useState<string | null>(params.get("error"));
 
-  if (!supabaseConfigured) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-3xl font-extrabold tracking-tight">Accounts aren't switched on here</h1>
-        <p className="text-ink-2">
-          This copy of Cruxle runs without accounts. Your progress is saved in this browser, and you can move it to another device with Export and Import on the Progress page.
-        </p>
-        <Link href="/today" className="btn btn-primary">
-          Go to today
-        </Link>
-      </section>
-    );
-  }
+  if (!supabaseConfigured) return <NotConfigured />;
 
   if (account.email) {
     return (
       <section className="space-y-4">
-        <h1 className="text-3xl font-extrabold tracking-tight">You're signed in</h1>
-        <p className="text-ink-2">As {account.email}. Your progress is saved to your account and follows you to any device you sign in on.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight">You're logged in</h1>
+        <p className="text-ink-2">As {account.email}. Your progress, mistake log and notebook are saved to your account and follow you to any device you log in on.</p>
         <div className="flex flex-wrap gap-3">
           <Link href={next} className="btn btn-primary">
             Continue
           </Link>
+          <Link href="/account" className="btn btn-quiet">
+            Your account
+          </Link>
           <button type="button" className="btn btn-quiet" onClick={() => signOut()}>
-            Sign out
+            Log out
           </button>
         </div>
       </section>
     );
   }
 
-  const redirectTo = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
-
-  async function oauth(provider: Provider) {
-    setBusy(provider);
-    setError(null);
-    const { error } = await getSupabase()!.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } });
-    if (error) {
-      setError(error.message);
-      setBusy(null);
-    }
-  }
-
-  async function magicLink(e: React.FormEvent) {
+  async function withPassword(e: React.FormEvent) {
     e.preventDefault();
-    setBusy("email");
+    setBusy(true);
     setError(null);
-    const { error } = await getSupabase()!.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectTo() } });
-    setBusy(null);
-    if (error) setError(error.message);
-    else setSent(true);
+    const { error } = await getSupabase()!.auth.signInWithPassword({ email: email.trim(), password });
+    setBusy(false);
+    if (error) setError(authMessage(error.message));
+    else router.push(next);
   }
+
+  async function withLink(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await getSupabase()!.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: callbackUrl(next), shouldCreateUser: true } });
+    setBusy(false);
+    if (error) setError(authMessage(error.message));
+    else setSent("link");
+  }
+
+  async function reset(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await getSupabase()!.auth.resetPasswordForEmail(email.trim(), { redirectTo: callbackUrl("/account/password?reset=1") });
+    setBusy(false);
+    if (error) setError(authMessage(error.message));
+    else setSent("reset");
+  }
+
+  if (sent) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-3xl font-extrabold tracking-tight">Check your email</h1>
+        <p>
+          {sent === "link" ? "We sent a log-in link to " : "If there's an account for "}
+          <strong>{email.trim()}</strong>
+          {sent === "link" ? ". It works once and expires in an hour." : ", we sent a link to set a new password. It expires in an hour."} You can close this tab.
+        </p>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => {
+            setSent(null);
+            setMode("password");
+          }}
+        >
+          Back to log in
+        </button>
+      </section>
+    );
+  }
+
+  const emailField = (
+    <div className="space-y-1">
+      <label htmlFor="email" className="block font-semibold">
+        Email
+      </label>
+      <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="you@school.edu" />
+    </div>
+  );
 
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Sign in to Cruxle</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{mode === "reset" ? "Reset your password" : "Log in to Cruxle"}</h1>
         <p className="mt-2 text-ink-2">
-          Keep your progress, streak and test scores on every device. Anything you've done in this browser comes with you: it's merged into your account, not replaced.
+          {mode === "reset"
+            ? "Enter your email and we'll send a link to set a new password."
+            : "Pick up where you left off on any device. Anything you've done in this browser is merged into your account, not replaced."}
         </p>
       </div>
 
-      {error && <p className="rounded-md bg-wrong-wash px-4 py-3">{error}</p>}
-
-      <div className="grid gap-2">
-        <button type="button" className="btn btn-quiet justify-center" onClick={() => oauth("google")} disabled={busy !== null}>
-          {busy === "google" ? "Opening Google..." : "Continue with Google"}
-        </button>
-        <button type="button" className="btn btn-quiet justify-center" onClick={() => oauth("github")} disabled={busy !== null}>
-          {busy === "github" ? "Opening GitHub..." : "Continue with GitHub"}
-        </button>
-      </div>
-
-      <div className="flex items-center gap-3 text-sm text-ink-3" aria-hidden>
-        <span className="h-px flex-1 bg-rule" />
-        or
-        <span className="h-px flex-1 bg-rule" />
-      </div>
-
-      {sent ? (
-        <p className="rounded-md bg-right-wash px-4 py-3">
-          Check <strong>{email.trim()}</strong> for a sign-in link. It works once and expires in an hour. You can close this tab.
+      {error && (
+        <p className="rounded-md bg-wrong-wash px-4 py-3" role="alert">
+          {error}
         </p>
-      ) : (
-        <form onSubmit={magicLink} className="space-y-2">
-          <label htmlFor="email" className="block font-semibold">
-            Email me a sign-in link
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@school.edu"
-              className="min-w-0 flex-1 rounded-md border border-rule bg-white px-3 py-2.5 text-[1rem] focus:border-cobalt focus:outline-none"
-            />
-            <button type="submit" className="btn btn-primary" disabled={busy !== null || !email.includes("@")}>
-              {busy === "email" ? "Sending" : "Send link"}
+      )}
+
+      {mode !== "reset" && (
+        <>
+          <OAuthButtons next={next} onError={setError} />
+          <Divider />
+        </>
+      )}
+
+      {mode === "password" && (
+        <form onSubmit={withPassword} className="space-y-4">
+          {emailField}
+          <PasswordField id="password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+          <button type="submit" className="btn btn-primary w-full justify-center" disabled={busy || !email.includes("@") || !password}>
+            {busy ? "Logging in..." : "Log in"}
+          </button>
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <button type="button" className="font-semibold text-cobalt underline-offset-4 hover:underline" onClick={() => setMode("reset")}>
+              Forgot your password?
+            </button>
+            <button type="button" className="font-semibold text-cobalt underline-offset-4 hover:underline" onClick={() => setMode("link")}>
+              Email me a log-in link instead
             </button>
           </div>
-          <p className="text-sm text-ink-2">No password to remember.</p>
         </form>
       )}
 
-      <p className="text-sm text-ink-2">
-        No account needed to practice: everything works signed out and is saved in this browser. <Link href="/today" className="font-semibold text-cobalt underline-offset-4 hover:underline">Keep going without one</Link>.
+      {mode === "link" && (
+        <form onSubmit={withLink} className="space-y-4">
+          {emailField}
+          <button type="submit" className="btn btn-primary w-full justify-center" disabled={busy || !email.includes("@")}>
+            {busy ? "Sending..." : "Email me a link"}
+          </button>
+          <button type="button" className="text-sm font-semibold text-cobalt underline-offset-4 hover:underline" onClick={() => setMode("password")}>
+            Use a password instead
+          </button>
+        </form>
+      )}
+
+      {mode === "reset" && (
+        <form onSubmit={reset} className="space-y-4">
+          {emailField}
+          <button type="submit" className="btn btn-primary w-full justify-center" disabled={busy || !email.includes("@")}>
+            {busy ? "Sending..." : "Send reset link"}
+          </button>
+          <button type="button" className="text-sm font-semibold text-cobalt underline-offset-4 hover:underline" onClick={() => setMode("password")}>
+            Back to log in
+          </button>
+        </form>
+      )}
+
+      <p className="text-ink-2">
+        New here?{" "}
+        <Link href={`/signup?next=${encodeURIComponent(next)}`} className="font-semibold text-cobalt underline-offset-4 hover:underline">
+          Create an account
+        </Link>
       </p>
     </section>
   );

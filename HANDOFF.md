@@ -1,8 +1,22 @@
 # Cruxle: handoff
 
-_Last updated: 2026-12-03 14:35 ET (all milestones done). Kept current at every milestone so work can resume from here at any time._
+_Last updated: 2026-12-07 ET. Kept current at every milestone so work can resume from here at any time._
 
-## Latest: thinking-path rebuild + accounts (branch `thinking-path`, ready to merge)
+## Latest: mistake log, explanations and videos, notebook, sign-up (branch `mistake-log-notebook`)
+
+Nora's request (2026-12-07): users can sign up and have an account; every question answered wrong goes to a log they can always reference, with statistics at the top on what they struggle with most; each wrong question gets a step-by-step explanation or a video of at most 2 minutes that breaks down every step of the logic and computation; explanations can be saved to a notebook. Branch from current `main`; commits as Nora.
+
+Done, in three commits on `mistake-log-notebook`:
+
+1. **Walkthroughs** (`scripts/walkthroughs.py`, `content/walkthroughs.py`, `src/content/walkthroughs.json`): every practice problem's reference solution traced on a small example, each executed line with its computation in stages, and/or clauses, comprehension items, compressed loop tables, and an authored "why" for the key lines of all 48 solutions. The build validates them; content:check covers the JSON.
+2. **Engine** (`src/lib/engine/{mistakes,explain,video}.ts`): the log (question keys, open/fixed/understood), statistics (topics and thinking steps by miss rate, mistake kinds, tool traps, weekly trend, headline), explanations with running-time arithmetic, the video timeline (beats per loop round, at most 120 s). Learner state: `warmupLog`, `reviewLog`, `notebook`, `cleared`, all merged.
+3. **UI and accounts:** `/mistakes`, `/explain` (step by step with a stepper; canvas video with captions, voice, speed, full screen, download), `/notebook` (notes, search, Markdown export), hooks in Daily Crux results, the session debrief (dialog), summary, Today and Progress; `/signup`, password log-in and reset on `/login`, `/account`, `/account/password`, `/api/account/delete`, header Log in/Sign up and account menu. Also fixed: an open redirect in `/auth/callback` (`/\evil.example`), and right-aligned numbers that rendered green.
+
+Checks: typecheck; 135 tests (new: `tests/mistakes.test.ts`, `tests/auth.test.ts`); content:check; `next build`; headless Chrome walks (scripts kept outside the repo): Daily Crux with wrong picks → results → explanation → stepper → video (play, seek, phone layout) → save → notebook note → Mistakes page; sign-up/log-in/account pages with accounts on (fake Supabase, network blocked) including a fake signed-in session; no console errors.
+
+Not verified here: real Supabase sign-up, confirmation email, password reset and account deletion (no network to create a project), and the downloaded video file (recording needs a real display; the code path is the same canvas). Watch the first real sign-up.
+
+## Previous: thinking-path rebuild + accounts (merged as PR #2)
 
 Nora's feedback (2026-12-03): the 8-label "Spot the pattern" quiz was confusing, felt like simplified LeetCode rather than training, marked valid answers wrong, and there was no sign-up. Her decisions: **full rebuild** around the thinking path, **definitions** for every algorithm/structure term in problems and options, **Supabase** for sign-up; "do what you think is best" otherwise.
 
@@ -26,16 +40,17 @@ Not verified here: a real Supabase project (no network access to create one). Th
 | Engine (`src/lib/engine/`) | BKT, FSRS, diagnosis, planner (quick paths, scaffold levels), scoring, guarantee, daily, insights, merge. |
 | Server grading (`src/server/assessment.ts`) | HMAC-signed tokens and receipts; answer-free content; production needs `CRUXLE_SIGNING_SECRET`. Verified no held-out id reaches `.next/static`. |
 | Accounts (`src/lib/supabase/`, `src/lib/sync.ts`, `supabase/`) | Optional; off unless the Supabase env vars are set. |
-| Pages | `/`, `/daily`, `/today`, `/session`, `/start`, `/checkin`, `/final`, `/progress`, `/toolbox`, `/login`, `/guarantee`. |
+| Pages | `/`, `/daily`, `/today`, `/session`, `/start`, `/checkin`, `/final`, `/progress`, `/mistakes`, `/explain`, `/notebook`, `/toolbox`, `/signup`, `/login`, `/account`, `/account/password`, `/guarantee`. |
 
 ## Next steps, in order
 
-1. **Nora:** merge `thinking-path` (link above). Make the repo private (Settings > General > Danger Zone > Change visibility) because held-out tests are in it.
+1. **Nora:** review and merge `mistake-log-notebook`. Keep the repo private (held-out tests are in it).
 2. **Deploy (Vercel):** `CRUXLE_SIGNING_SECRET` (`openssl rand -hex 32`), `NEXT_PUBLIC_SITE_URL`, optionally `ANTHROPIC_API_KEY`.
-3. **Accounts:** follow `docs/SUPABASE_SETUP.md` (create project, run the migration, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, add redirect URLs, turn on Google/GitHub, real SMTP before launch).
+3. **Accounts:** sign-up only appears once Supabase is set up: follow `docs/SUPABASE_SETUP.md` (create project, run the migration, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, add the redirect URL, confirm email on with an 8-character minimum, turn on Google/GitHub, real SMTP before launch). Then try sign-up, reset and delete end to end.
 4. Product analytics and a feedback button, then the CMU pilot (docs/PILOT_PLAN.md).
 5. Content: more problems with paths (a year of dailies needs ~365), more patterns.
 6. Polish noticed: the share image uses the default font (Satori can't read the woff2 files); the code editor wraps long lines; a long-term sync optimization is moving logs out of the single JSON row.
+7. Ideas from this round: a "practice this again" route so coding mistakes can be retried in place (today they come back as siblings); explainer videos as short-form social content (the strategy's video loop); an AI "explain my code" layer on top of the deterministic walkthroughs.
 
 ## Key decisions (and why)
 

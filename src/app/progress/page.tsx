@@ -99,7 +99,7 @@ export default function ProgressPage() {
                       <span className="block text-ink-3">{parseDateKey(h.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
                     </span>
                     <Meter value={h.score / 100} label={`${h.label} score`} />
-                    <span className="text-right font-mono">{h.score}</span>
+                    <span className="text-end font-mono">{h.score}</span>
                   </li>
                 ))}
               </ol>
@@ -181,6 +181,13 @@ export default function ProgressPage() {
                 ))}
               </ol>
             )}
+            <p className="mt-3 text-[0.95rem]">
+              Every question you've missed, with what you struggle with most, is in{" "}
+              <Link href="/mistakes" className="font-semibold text-cobalt underline-offset-4 hover:underline">
+                your mistakes
+              </Link>
+              , each with a step-by-step explanation and video.
+            </p>
             <h3 className="mt-6 font-bold">Habits, all time</h3>
             <ul className="mt-2 space-y-2">
               {MISTAKES.map((m) => (
