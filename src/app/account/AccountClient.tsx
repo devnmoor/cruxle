@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { initials } from "@/components/Account";
+import { initials } from "@/lib/auth";
 import { inputCls, NotConfigured } from "@/components/AuthBits";
 import { mistakeLog } from "@/lib/engine/mistakes";
 import { dateKey } from "@/lib/engine/rng";

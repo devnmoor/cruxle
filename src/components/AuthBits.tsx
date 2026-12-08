@@ -2,41 +2,16 @@
 /** Pieces shared by the sign-up, log-in and password pages. */
 import Link from "next/link";
 import { useState } from "react";
+import { authMessage } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
 import { DEV } from "./Account";
 
-export type Provider = "google" | "github";
+export { authMessage, passwordProblem, safeNext } from "@/lib/auth";
 
-/** Only same-site paths, never a full URL from the query string. */
-export function safeNext(raw: string | null, fallback = "/today"): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : fallback;
-}
+export type Provider = "google" | "github";
 
 export function callbackUrl(next: string): string {
   return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
-}
-
-const COMMON = new Set(["password", "password1", "12345678", "123456789", "qwertyui", "iloveyou", "11111111", "abcdefgh", "cruxle123", "letmein1"]);
-
-/** Why a password won't do, or null. (The server enforces its own minimum too.) */
-export function passwordProblem(pw: string, email = ""): string | null {
-  if (pw.length < 8) return "Use at least 8 characters.";
-  if (pw.length > 72) return "Use at most 72 characters.";
-  if (COMMON.has(pw.toLowerCase())) return "That password is too common. Pick something only you would use.";
-  if (/^(.)\1+$/.test(pw)) return "Don't repeat one character.";
-  if (email && pw.toLowerCase() === email.toLowerCase().split("@")[0]) return "Don't use your email name as your password.";
-  return null;
-}
-
-/** Friendlier wording for the errors people actually hit. */
-export function authMessage(raw: string): string {
-  const m = raw.toLowerCase();
-  if (m.includes("already registered") || m.includes("already been registered")) return "There's already an account with this email. Log in instead, or reset your password.";
-  if (m.includes("invalid login credentials")) return "That email and password don't match. Check them, or reset your password.";
-  if (m.includes("email not confirmed")) return "Confirm your email first: open the link we sent you. Check spam if it isn't there.";
-  if (m.includes("rate limit") || m.includes("too many")) return "Too many tries. Wait a minute and try again.";
-  if (m.includes("password should be")) return raw;
-  return raw;
 }
 
 export function OAuthButtons({ next, onError, verb = "Continue" }: { next: string; onError: (m: string) => void; verb?: string }) {

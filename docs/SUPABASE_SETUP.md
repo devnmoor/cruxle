@@ -1,6 +1,8 @@
 # Turning on accounts (Supabase)
 
-Accounts are optional. Without them, Cruxle works fully and keeps progress in the browser. With them, learners can sign in with Google, GitHub or an emailed link, and their progress, streak and test scores follow them to any device.
+Accounts are optional. Without them, Cruxle works fully and keeps progress in the browser. With them, learners sign up with a name, email and password (or Google or GitHub), and their progress, streak, test scores, mistake log and notebook follow them to any device.
+
+What learners get: `/signup`, `/login` (password, or an emailed link, or "Forgot your password?"), `/account` (name, ways to log in, change password, sync status, download their data, delete their account) and `/account/password` (where reset links land). Until the variables below are set, these pages say accounts aren't switched on, and the header shows nothing account-related (in `npm run dev` it shows a Sign up button that explains this setup).
 
 About 15 minutes, all on the Supabase free tier.
 
@@ -22,7 +24,7 @@ SUPABASE_SECRET_KEY=sb_secret_...
 ```
 
 - The publishable key is safe in the browser; row-level security is what protects the data.
-- The secret key bypasses row-level security. It's only read on the server (`src/lib/supabase/server.ts`), never sent to browsers. Don't commit it.
+- The secret key bypasses row-level security. It's only read on the server (`src/lib/supabase/server.ts`), never sent to browsers. Don't commit it. Two things need it: saving verified test scores, and **deleting an account** from `/account` (without it, the delete button explains that deletion isn't set up).
 - Older projects show an "anon" and a "service_role" key instead. Those work too: put them in `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 Redeploy (or restart `npm run dev`) after adding them: the public values are built into the page.
@@ -32,11 +34,19 @@ Redeploy (or restart `npm run dev`) after adding them: the public values are bui
 **Authentication > URL Configuration**:
 
 - **Site URL**: your production URL, e.g. `https://cruxle.app`.
-- **Redirect URLs**: add `https://cruxle.app/auth/callback` and, for local development, `http://localhost:3000/auth/callback`. (Vercel preview deployments: `https://*-<your-team>.vercel.app/auth/callback`.)
+- **Redirect URLs**: add `https://cruxle.app/auth/callback` and, for local development, `http://localhost:3000/auth/callback`. (Vercel preview deployments: `https://*-<your-team>.vercel.app/auth/callback`.) Sign-in links, email confirmations and password resets all come back through this one URL.
 
 ## 4. Sign-in methods
 
-**Email links** work out of the box. Supabase's built-in email sender is rate-limited and meant for testing, so before launch set up a real sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark or SES all work).
+**Email and password** (Authentication > Sign In / Providers > Email) is on by default. Recommended settings:
+
+- **Confirm email: on.** New accounts get a confirmation link and the sign-up page says "Check your email". (With it off, people are logged in right away; the app handles both.)
+- **Minimum password length: 8**, to match what the sign-up page asks for. The page also turns away very common passwords.
+- **Secure email change: on.**
+
+The same provider sends **email links** (the "Email me a log-in link instead" option) and **password resets** ("Forgot your password?" sends a link to `/account/password`).
+
+Supabase's built-in email sender is rate-limited and meant for testing, so before launch set up a real sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark or SES all work). Under **Emails > Templates** you can reword the confirmation and reset emails; keep the `{{ .ConfirmationURL }}` link in them.
 
 **Google** (Authentication > Sign In / Providers > Google):
 
@@ -54,9 +64,11 @@ A provider that isn't enabled shows an error when its button is pressed; nothing
 
 ## 5. Check it
 
-1. Open `/login`, sign in, and you land back where you were. The header shows your account with a green dot once progress is saved.
-2. Do a Daily Crux, then in another browser sign in with the same account: the result is there.
+1. Open `/signup`, create an account, open the confirmation email, and you land back where you were. The header shows your initials with a green dot once progress is saved.
+2. Do a Daily Crux and miss a step, then in another browser log in with the same account: the result is there, and so is the mistake in `/mistakes`. Save it to your notebook on one device; it shows up on the other.
 3. In Supabase, **Table Editor > learner_state** has your row.
+4. Try "Forgot your password?" on `/login`: the link opens `/account/password`.
+5. On `/account`, delete a test account: its row disappears from both tables.
 
 ## How sync works
 
@@ -69,4 +81,4 @@ A provider that isn't enabled shows an error when its button is pressed; nothing
 ## Later
 
 - The whole learner model is one JSON row (capped at 4 MB). Past a year of daily use, move the logs (`attempts`, `pathLog`) to their own tables so uploads stay small.
-- Deleting an account in **Authentication > Users** deletes its rows too (`on delete cascade`).
+- Deleting an account (from `/account`, or in **Authentication > Users**) deletes its rows too (`on delete cascade`).

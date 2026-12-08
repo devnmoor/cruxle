@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { initials } from "@/lib/auth";
 import { signOut, startSync, useAccount } from "@/lib/sync";
 
 export const DEV = process.env.NODE_ENV !== "production";
@@ -24,11 +25,6 @@ const STATUS_TEXT = {
   error: "Couldn't sync right now; saved in this browser",
 } as const;
 
-export function initials(name: string | null, email: string | null): string {
-  const src = (name || email || "?").trim();
-  const parts = src.split(/[\s@._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (name && parts[1] ? parts[1][0] : "")).toUpperCase();
-}
 
 const AUTH_PAGES = ["/login", "/signup", "/account"];
 
