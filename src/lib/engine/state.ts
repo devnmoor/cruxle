@@ -69,6 +69,34 @@ export interface WarmupItem {
   tries: number;
 }
 
+/** A warm-up question answered (pitfall or "which insight unlocks it"). */
+export interface WarmupAnswer {
+  itemId: string; // the queue item; seeds the options of "crux" questions
+  kind: "pitfall" | "crux";
+  refId: string; // pitfall id, or problem id for crux questions
+  pick: number;
+  correct: boolean;
+  at: string;
+}
+
+/** A question retried from the mistake log. Kept apart from pathLog so retries don't count as fresh evidence. */
+export interface ReviewAnswer {
+  key: string; // question key (see engine/mistakes.ts)
+  pick: number;
+  correct: boolean;
+  at: string;
+}
+
+/** A saved step-by-step explanation. One per question; deleting keeps a tombstone so other devices drop it too. */
+export interface NotebookEntry {
+  id: string; // = question key
+  savedAt: string;
+  updatedAt: string;
+  note: string; // the learner's own words
+  pick?: number; // the wrong answer they gave, when saved from a mistake
+  deletedAt?: string;
+}
+
 export interface DayLog {
   activeMs: number;
   sessionDone: boolean;
@@ -127,7 +155,12 @@ export interface LearnerState {
   repairsUsed: number;
   checkins: CheckinResult[];
   daily: Record<string, DailyResult>;
-  settings: { timer: boolean };
+  warmupLog: WarmupAnswer[];
+  reviewLog: ReviewAnswer[];
+  notebook: NotebookEntry[];
+  /** Mistakes the learner marked "got it" (question key -> when). Missing it again reopens it. */
+  cleared: Record<string, string>;
+  settings: { timer: boolean; voice?: boolean };
 }
 
 export function createLearner(now: Date, seed = String(now.getTime())): LearnerState {
@@ -145,6 +178,10 @@ export function createLearner(now: Date, seed = String(now.getTime())): LearnerS
     repairsUsed: 0,
     checkins: [],
     daily: {},
+    warmupLog: [],
+    reviewLog: [],
+    notebook: [],
+    cleared: {},
     settings: { timer: true },
   };
 }
@@ -264,15 +301,59 @@ export function applyDebrief(state: LearnerState, attemptId: string, insight: st
   return { ...state, attempts, warmups };
 }
 
-export function resolveWarmup(state: LearnerState, warmupId: string, correct: boolean, now: Date): LearnerState {
+export function resolveWarmup(state: LearnerState, warmupId: string, correct: boolean, now: Date, pick?: number): LearnerState {
   const w = state.warmups.find((x) => x.id === warmupId);
   if (!w) return state;
+  const warmupLog =
+    typeof pick === "number"
+      ? [...state.warmupLog, { itemId: w.id, kind: w.kind, refId: w.refId, pick, correct, at: now.toISOString() }].slice(-2000)
+      : state.warmupLog;
+  state = { ...state, warmupLog };
   let warmups = state.warmups.filter((x) => x.id !== warmupId);
   if (!correct && w.tries < 1) {
     // Missed it again: bring it back once more, at the back of the queue.
     warmups = [...warmups, { ...w, tries: w.tries + 1, createdAt: now.toISOString() }];
   }
   return { ...state, warmups };
+}
+
+// ------------------------------------------------------------------ mistake log and notebook
+
+export function applyReviewAnswer(state: LearnerState, a: ReviewAnswer): LearnerState {
+  return { ...state, reviewLog: [...state.reviewLog, a].slice(-2000) };
+}
+
+export function setCleared(state: LearnerState, key: string, cleared: boolean, now: Date): LearnerState {
+  const next = { ...state.cleared };
+  if (cleared) next[key] = now.toISOString();
+  else delete next[key];
+  return { ...state, cleared: next };
+}
+
+export function saveToNotebook(state: LearnerState, key: string, now: Date, pick?: number): LearnerState {
+  const at = now.toISOString();
+  const existing = state.notebook.find((e) => e.id === key);
+  const entry: NotebookEntry = existing
+    ? { ...existing, updatedAt: at, savedAt: existing.deletedAt ? at : existing.savedAt, deletedAt: undefined, ...(pick !== undefined ? { pick } : {}) }
+    : { id: key, savedAt: at, updatedAt: at, note: "", ...(pick !== undefined ? { pick } : {}) };
+  if (!entry.deletedAt) delete entry.deletedAt;
+  return { ...state, notebook: [...state.notebook.filter((e) => e.id !== key), entry] };
+}
+
+export function setNotebookNote(state: LearnerState, key: string, note: string, now: Date): LearnerState {
+  return {
+    ...state,
+    notebook: state.notebook.map((e) => (e.id === key ? { ...e, note: note.slice(0, 4000), updatedAt: now.toISOString() } : e)),
+  };
+}
+
+export function removeFromNotebook(state: LearnerState, key: string, now: Date): LearnerState {
+  const at = now.toISOString();
+  return { ...state, notebook: state.notebook.map((e) => (e.id === key ? { ...e, deletedAt: at, updatedAt: at } : e)) };
+}
+
+export function inNotebook(state: LearnerState, key: string): boolean {
+  return state.notebook.some((e) => e.id === key && !e.deletedAt);
 }
 
 // ------------------------------------------------------------------ days, streaks, minutes
