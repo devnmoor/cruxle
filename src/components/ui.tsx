@@ -13,6 +13,17 @@ export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
   );
 }
 
+/** Copyright line at the bottom of every page (rendered once, in the root layout). */
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-rule">
+      <div className="mx-auto max-w-6xl px-5 py-5 text-sm text-ink-2">
+        <p>© {new Date().getFullYear()} Nora Moor. All rights reserved.</p>
+      </div>
+    </footer>
+  );
+}
+
 const NAV = [
   { href: "/today", label: "Today" },
   { href: "/daily", label: "Daily Crux" },

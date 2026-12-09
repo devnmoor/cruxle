@@ -167,8 +167,7 @@ export default function Home() {
             Made by{" "}
             <a href="https://github.com/devnmoor" className="font-semibold text-ink hover:underline">
               Nora Moor
-            </a>{" "}
-            · © 2026
+            </a>
           </p>
         </div>
       </footer>
