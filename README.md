@@ -1,5 +1,7 @@
 # Cruxle
 
+**Try it: [cruxle-two.vercel.app](https://cruxle-two.vercel.app)** (free daily puzzle, no sign-up needed)
+
 **A 20-minute daily coach for solving coding problems you haven't seen.** Grinding trains you to recognize problems you've already met. Cruxle trains the reasoning that carries over to new ones, the way strong candidates talk it through: **brute force** (the simplest correct approach and its cost), **budget** (what running time the input limits allow), **bottleneck** (the wasted work and the observation that removes it), **tool** (an approach that fits, knowing its tradeoffs).
 
 - **Thinking paths:** every problem is walked in those four steps. Every wrong option explains itself, and when several approaches work you see all of them with their verdicts and running times.
