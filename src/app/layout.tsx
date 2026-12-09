@@ -10,6 +10,8 @@ const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: { default: "Cruxle: learn to solve coding problems you haven't seen", template: "%s · Cruxle" },
+  authors: [{ name: "Nora Moor", url: "https://github.com/devnmoor" }],
+  creator: "Nora Moor",
   description:
     "A 20-minute daily coach for coding interviews. Practice reasoning from brute force to the right tool, with the help fading as you improve. Free daily puzzle, no sign-up.",
   openGraph: {

@@ -158,9 +158,18 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-rule">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-ink-2">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 pb-4 pt-8 text-sm text-ink-2">
           <Wordmark />
           <p>Original problems, written and tested in-house. Python runs in your browser.</p>
+        </div>
+        <div className="mx-auto max-w-6xl px-5 pb-8 text-sm text-ink-2">
+          <p>
+            Made by{" "}
+            <a href="https://github.com/devnmoor" className="font-semibold text-ink hover:underline">
+              Nora Moor
+            </a>{" "}
+            · © 2026
+          </p>
         </div>
       </footer>
     </div>
