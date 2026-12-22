@@ -2,13 +2,16 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/ui";
 import { SessionBar } from "@/components/SessionBar";
+import { FreeSessionsNote } from "@/components/Sprint";
 import { MISTAKE_LABELS } from "@/lib/bank";
 import { currentStreak, guaranteeStatus, GUARANTEE } from "@/lib/engine/guarantee";
 import { topMistakes } from "@/lib/engine/insights";
 import { mistakeLog } from "@/lib/engine/mistakes";
 import { daysBetween, dateKey } from "@/lib/engine/rng";
 import { readiness } from "@/lib/engine/scoring";
+import { daysLeft } from "@/lib/access";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { useAccess } from "@/lib/useAccess";
 
 /** One worked example of the four steps, shown until dismissed. */
 const WALK = [
@@ -58,6 +61,7 @@ function Walkthrough() {
 export default function TodayPage() {
   const hydrated = useHydrated();
   const learner = useLearner();
+  const access = useAccess();
   if (!hydrated) return <AppHeader />;
 
   const today = dateKey();
@@ -82,7 +86,7 @@ export default function TodayPage() {
           <section className="rounded-lg bg-cobalt-wash px-5 py-5">
             <h2 className="text-xl font-bold">Start with your baseline</h2>
             <p className="max-w-[60ch] text-ink-2">
-              A 30-minute timed set of brand-new problems. It's your starting score, it tunes your first sessions, and it's the reference point for the guarantee.
+              A 30-minute timed set of brand-new problems. It's your starting score, it tunes your first sessions, and it's what you'll compare your final test against.
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <Link href="/start" className="btn btn-primary">
@@ -136,6 +140,8 @@ export default function TodayPage() {
               </Link>
             </div>
           )}
+          <FreeSessionsNote />
+          {access.active && access.until && <p className="mt-4 text-sm text-ink-2">Sprint: {daysLeft(access.until)} days left.</p>}
         </section>
 
         {log.length > 0 && (
@@ -148,8 +154,11 @@ export default function TodayPage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Link href="/mistakes" className="btn btn-primary px-4 py-2">
-                Your mistakes
+              <Link href="/report" className="btn btn-primary px-4 py-2">
+                This week's report
+              </Link>
+              <Link href="/mistakes" className="btn btn-quiet px-4 py-2">
+                All mistakes
               </Link>
               {saved > 0 && (
                 <Link href="/notebook" className="btn btn-quiet px-4 py-2">
@@ -167,14 +176,14 @@ export default function TodayPage() {
             <p className="text-sm text-ink-2">{ready.unseen === null ? "Capped at 60 until you've done a timed set" : "Updated by your weekly check-in"}</p>
           </div>
           <div className="sheet-plain px-5 py-4">
-            <p className="text-sm text-ink-2">Guarantee</p>
+            <p className="text-sm text-ink-2">Six-week program</p>
             {g.enrolled ? (
               <>
                 <p className="text-3xl font-extrabold">
                   Day {g.day} of {GUARANTEE.programDays}
                 </p>
-                <p className={`text-sm ${g.onTrack ? "text-right" : "text-wrong"}`}>
-                  {g.onTrack ? `On track. ${g.repairsLeft} streak repairs left.` : `${g.missedDays} missed day${g.missedDays > 1 ? "s" : ""} not covered by a repair.`}
+                <p className="text-sm text-ink-2">
+                  {g.qualifiedDays} day{g.qualifiedDays === 1 ? "" : "s"} practiced. Your final opens on day {GUARANTEE.programDays}.
                 </p>
               </>
             ) : (

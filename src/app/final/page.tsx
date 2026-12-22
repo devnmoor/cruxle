@@ -6,11 +6,13 @@ import { effectiveBaseline, guaranteeStatus, GUARANTEE } from "@/lib/engine/guar
 import { dateKey } from "@/lib/engine/rng";
 import type { AssessmentResult } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { useAccess } from "@/lib/useAccess";
 
 export default function FinalPage() {
   const hydrated = useHydrated();
   const learner = useLearner();
-  if (!hydrated) return <AppHeader />;
+  const access = useAccess();
+  if (!hydrated || access.loading) return <AppHeader />;
   const today = dateKey();
   const g = guaranteeStatus(learner, today);
   const formId = learner.program.formOrder[1];
@@ -30,13 +32,15 @@ export default function FinalPage() {
               Final: {learner.program.final.score}, baseline: {eb?.score ?? "none"}
             </h1>
             {g.outcome === "improved" && <p className="text-lg">You beat your baseline on problems you'd never seen. That's the skill interviews test.</p>}
-            {g.outcome === "refund_eligible" && (
-              <p className="text-lg">You did the work and didn't beat your baseline, so the guarantee applies: you can choose a full refund or another 6 weeks free.</p>
-            )}
-            {g.outcome === "forfeited" && <p className="text-lg">Some program days were missed without a repair, so this result isn't covered by the guarantee.</p>}
-            <Link href="/progress" className="btn btn-primary">
-              See your progress
-            </Link>
+            {g.outcome !== "improved" && <p className="text-lg">You didn't beat your baseline this time. One test is a small sample, and your report shows what to work on next.</p>}
+            <div className="flex flex-wrap gap-3">
+              <Link href="/report" className="btn btn-primary">
+                See your Mistake Report
+              </Link>
+              <Link href="/progress" className="btn btn-quiet">
+                See your progress
+              </Link>
+            </div>
           </section>
         ) : !g.finalUnlocked ? (
           <section className="mx-auto max-w-2xl space-y-3">
@@ -48,6 +52,14 @@ export default function FinalPage() {
             </p>
             <Link href="/today" className="btn btn-primary">
               Back to today
+            </Link>
+          </section>
+        ) : !access.purchased ? (
+          <section className="mx-auto max-w-2xl space-y-3">
+            <h1 className="text-3xl font-extrabold tracking-tight">The final test is part of the Sprint</h1>
+            <p className="text-lg text-ink-2">It's a new set of unseen problems, matched to your baseline, so you can see what changed.</p>
+            <Link href="/pricing" className="btn btn-primary">
+              See the Sprint
             </Link>
           </section>
         ) : (

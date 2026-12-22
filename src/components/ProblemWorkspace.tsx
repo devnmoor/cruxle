@@ -5,11 +5,13 @@
  * used is recorded) and an AI coach that only asks questions. Locked mode
  * (baseline, check-in, final): no hints, no paste, hidden tests, a pass count.
  */
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Problem, Verdict } from "@/lib/bank";
 import { coachHint } from "@/lib/coach/client";
 import type { TestOutcome } from "@/lib/engine/diagnosis";
 import { getRunner, type LoadError, type RunReport, type TestResult } from "@/lib/runner";
+import { useAccess } from "@/lib/useAccess";
 
 /** Practice problems carry hints and a solution; server-graded test problems don't. */
 export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "statement" | "fn" | "params" | "starter"> &
@@ -90,6 +92,7 @@ export function ProblemWorkspace({
   remoteCheck?: RemoteCheck;
 }) {
   const locked = mode === "locked";
+  const coachIncluded = useAccess().active;
   const [phase, setPhase] = useState<"code" | "solved">("code");
   const plan = approach?.plan ?? "";
   const [code, setCode] = useState(problem.starter);
@@ -268,34 +271,43 @@ export function ProblemWorkspace({
                 );
               })}
             </ol>
-            <div className="rounded-md bg-cobalt-wash px-3 py-3">
-              <label htmlFor="coach" className="text-sm font-bold">
-                Ask the coach
-              </label>
-              <p className="text-sm text-ink-2">It reads your code and answers with a question, never with code.</p>
-              {coachLog.map((c, i) => (
-                <div key={i} className="mt-2 text-[0.95rem]">
-                  <p className="text-ink-2">You: {c.q}</p>
-                  <p>
-                    Coach: {c.a}
-                    {c.source === "ladder" && <span className="text-ink-3"> (from the hint ladder)</span>}
-                  </p>
+            {!coachIncluded ? (
+              <p className="rounded-md bg-cobalt-wash px-3 py-3 text-sm text-ink-2">
+                Still stuck? In the Sprint, you can ask the coach about your own code.{" "}
+                <Link href="/pricing" target="_blank" className="font-semibold text-cobalt underline-offset-4 hover:underline">
+                  See the Sprint (new tab)
+                </Link>
+              </p>
+            ) : (
+              <div className="rounded-md bg-cobalt-wash px-3 py-3">
+                <label htmlFor="coach" className="text-sm font-bold">
+                  Ask the coach
+                </label>
+                <p className="text-sm text-ink-2">It reads your code and answers with a question, never with code.</p>
+                {coachLog.map((c, i) => (
+                  <div key={i} className="mt-2 text-[0.95rem]">
+                    <p className="text-ink-2">You: {c.q}</p>
+                    <p>
+                      Coach: {c.a}
+                      {c.source === "ladder" && <span className="text-ink-3"> (from the hint ladder)</span>}
+                    </p>
+                  </div>
+                ))}
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="coach"
+                    value={coachQ}
+                    onChange={(e) => setCoachQ(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && askCoach()}
+                    placeholder="Why does my loop miss the last element?"
+                    className="min-w-0 flex-1 rounded-md border border-rule bg-white px-2.5 py-1.5 text-[0.95rem] focus:border-cobalt focus:outline-none"
+                  />
+                  <button type="button" className="btn btn-quiet px-3 py-1.5" onClick={askCoach} disabled={coachBusy}>
+                    {coachBusy ? "Thinking" : "Ask"}
+                  </button>
                 </div>
-              ))}
-              <div className="mt-2 flex gap-2">
-                <input
-                  id="coach"
-                  value={coachQ}
-                  onChange={(e) => setCoachQ(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && askCoach()}
-                  placeholder="Why does my loop miss the last element?"
-                  className="min-w-0 flex-1 rounded-md border border-rule bg-white px-2.5 py-1.5 text-[0.95rem] focus:border-cobalt focus:outline-none"
-                />
-                <button type="button" className="btn btn-quiet px-3 py-1.5" onClick={askCoach} disabled={coachBusy}>
-                  {coachBusy ? "Thinking" : "Ask"}
-                </button>
               </div>
-            </div>
+            )}
           </div>
         )}
       </section>

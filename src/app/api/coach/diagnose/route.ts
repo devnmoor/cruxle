@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { MISTAKES, type MistakeType } from "@/lib/bank";
 import { ask, clientKey, clip, extractJson, practiceProblem, problemContext, rateLimited } from "@/lib/coach/server";
+import { coachIncluded } from "@/server/billing";
 
 const SYSTEM = `You review a learner's failed attempt at a coding-interview problem and name WHERE their thinking broke.
 Pick exactly one label:
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
   if (rateLimited(clientKey(req))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const body = await req.json().catch(() => ({}));
   const problem = practiceProblem(body.problemId);
-  if (!problem) return NextResponse.json({ mistake: null, source: "none" });
+  if (!problem || !(await coachIncluded())) return NextResponse.json({ mistake: null, source: "none" });
 
   const user = [
     problemContext(problem),

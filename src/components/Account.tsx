@@ -80,6 +80,7 @@ export function AccountButton() {
         <nav className="border-t border-rule pt-1" aria-label="Account">
           {[
             ["/account", "Your account"],
+            ["/report", "Mistake Report"],
             ["/mistakes", "Mistakes"],
             ["/notebook", "Notebook"],
             ["/progress", "Progress"],

@@ -216,7 +216,7 @@ export default function ProgressPage() {
         </section>
 
         <section>
-          <h2 className="text-2xl font-extrabold tracking-tight">Guarantee tracker</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">Six-week program</h2>
           {!g.enrolled ? (
             <p className="mt-2 text-ink-2">
               The 6 weeks start the day you take the <Link href="/start" className="font-semibold text-cobalt underline-offset-4 hover:underline">baseline</Link>.
@@ -224,7 +224,7 @@ export default function ProgressPage() {
           ) : (
             <>
               <p className="mt-1 text-ink-2">
-                Day {g.day} of 42. {g.qualifiedDays} qualifying days, {g.repairsLeft} streak repairs left. Read the <Link href="/guarantee" className="font-semibold text-cobalt underline-offset-4 hover:underline">terms</Link>.
+                Day {g.day} of 42. {g.qualifiedDays} qualifying days, {g.repairsLeft} streak repairs left. <Link href="/measurement" className="font-semibold text-cobalt underline-offset-4 hover:underline">How improvement is measured</Link>
               </p>
               <div className="mt-4 grid max-w-xl grid-cols-7 gap-1.5" role="grid" aria-label="42-day program">
                 {g.dayStatuses.map((d) => (

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { scoreInsight } from "@/lib/engine/debrief";
 import { ask, clientKey, clip, extractJson, practiceProblem, rateLimited } from "@/lib/coach/server";
+import { coachIncluded } from "@/server/billing";
 
 const SYSTEM = `You grade one sentence a learner wrote after solving (or attempting) a coding problem: "The trick was ___".
 Compare it with the intended crux. Judge the IDEA, not the wording: synonyms and different phrasing are fine.
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   if (!problem) return NextResponse.json({ error: "Unknown problem." }, { status: 400 });
   const insight = clip(body.insight, 500);
   const fallback = { ...scoreInsight(problem, insight), source: "keywords" as const };
-  if (!insight.trim()) return NextResponse.json(fallback);
+  if (!insight.trim() || !(await coachIncluded())) return NextResponse.json(fallback);
 
   const text = await ask(SYSTEM, `Problem: ${problem.title}\nIntended crux: ${problem.crux}\nLearner wrote: "The trick was ${insight}"`, 200);
   const parsed = extractJson<{ score: number; verdict: string; feedback: string }>(text);

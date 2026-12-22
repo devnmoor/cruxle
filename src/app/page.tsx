@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { AccountButton } from "@/components/Account";
 import { HeroDemo } from "@/components/HeroDemo";
+import { FindingCard } from "@/components/ReportView";
 import { SessionBar } from "@/components/SessionBar";
 import { Wordmark } from "@/components/ui";
 import { MISTAKE_LABELS, MISTAKES, problemById } from "@/lib/bank";
+import type { Finding } from "@/lib/engine/report";
+import { FREE_SESSIONS_PER_WEEK, paymentsOn, priceLabel, SPRINT } from "@/lib/plan";
 
 const EXAMPLES: Record<string, string> = {
   misread: "Counted 1 + 2 = 3 as a triangle when the problem said strictly greater.",
@@ -13,6 +16,22 @@ const EXAMPLES: Record<string, string> = {
   too_slow: "Correct, but checked every triple of 800 numbers.",
   couldnt_start: "Stared at the editor; never wrote the first line.",
 };
+
+/** An invented week, labeled as an example on the page. */
+const SAMPLE: Finding[] = [
+  {
+    id: "mistake",
+    title: "Right idea, wrong details",
+    evidence: "It happened 3 times this week. You picked an approach that works, then updated the state in the wrong order.",
+    fix: MISTAKE_LABELS.wrong_details.advice,
+  },
+  {
+    id: "trap",
+    title: "You reach for a sliding window when it doesn't fit",
+    evidence: "You picked it first twice this week on problems with negative numbers.",
+    fix: "Before you commit to a tool, name the detail in the statement that makes it valid.",
+  },
+];
 
 export default function Home() {
   const a = problemById["tp-pair-a"];
@@ -28,8 +47,8 @@ export default function Home() {
           <Link href="/toolbox" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
             Toolbox
           </Link>
-          <Link href="/guarantee" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
-            Guarantee
+          <Link href="/pricing" className="hidden font-semibold text-ink-2 hover:text-ink sm:inline">
+            Pricing
           </Link>
           <AccountButton />
           <Link href="/today" className="btn btn-quiet px-3.5 py-2">
@@ -42,24 +61,55 @@ export default function Home() {
         <section className="mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:pt-14">
           <div className="max-w-xl">
             <h1 className="text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-display">
-              Learn to solve the problems you haven't seen.
+              Find out why you miss coding problems.
             </h1>
             <p className="mt-5 max-w-[46ch] text-[1.2rem] leading-relaxed text-ink-2">
-              Grinding hundreds of problems trains you to recognize the ones you've seen. Interviews test the ones you haven't. Cruxle trains the reasoning that carries over: start
-              from brute force, read the limits, find the wasted work, and pick the tool that removes it.
+              Solving another hundred won't tell you. Cruxle finds the step where your thinking broke, then builds tomorrow's 20 minutes around fixing it.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/daily" className="btn btn-primary">
                 Play today's Daily Crux
               </Link>
               <Link href="/start" className="btn btn-quiet">
-                Start the 6-week program
+                Take the free baseline
               </Link>
             </div>
-            <p className="mt-3 text-sm text-ink-2">Two minutes, free, no account. Or try one right here. Tap any underlined term for a definition.</p>
+            <p className="mt-3 text-sm text-ink-2">The Daily Crux takes two minutes and needs no account. Or try a problem right here.</p>
           </div>
           <div aria-label="Try one problem">
             <HeroDemo />
+          </div>
+        </section>
+
+        <section className="border-t border-rule bg-white">
+          <div className="mx-auto max-w-6xl px-5 py-16">
+            <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight">"Wrong answer" isn't a diagnosis</h2>
+            <p className="mt-2 max-w-[62ch] text-lg text-ink-2">Every miss gets one of six causes, based on the approach you picked, the tests that failed and the hints you used. If Cruxle guesses wrong, you fix the label in one tap.</p>
+            <dl className="mt-8 grid gap-x-10 gap-y-5 md:grid-cols-2">
+              {MISTAKES.map((m) => (
+                <div key={m} className="border-l-[3px] border-rule pl-4">
+                  <dt className="font-bold">{MISTAKE_LABELS[m].label}</dt>
+                  <dd className="text-ink-2">{EXAMPLES[m]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section className="border-t border-rule">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-tight">A weekly report on what's holding you back</h2>
+              <p className="mt-2 text-lg text-ink-2">Your Mistake Report ranks the habits behind the week's misses and tells you what to do about each one.</p>
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-semibold text-ink-2">Example report</p>
+              <ol className="space-y-3">
+                {SAMPLE.map((f, i) => (
+                  <FindingCard key={f.id} f={f} n={i + 1} />
+                ))}
+              </ol>
+            </div>
           </div>
         </section>
 
@@ -103,22 +153,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-5 py-16">
-          <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight">It knows why you missed, not just that you did</h2>
-          <p className="mt-2 max-w-[62ch] text-lg text-ink-2">
-            Every attempt gets a diagnosis from which tests failed, what your plan said, how far down the hint ladder you went, and a one-tap correction if it guessed wrong. Tomorrow's warm-up is built from it.
-          </p>
-          <dl className="mt-8 grid gap-x-10 gap-y-5 md:grid-cols-2">
-            {MISTAKES.map((m) => (
-              <div key={m} className="border-l-[3px] border-rule pl-4">
-                <dt className="font-bold">{MISTAKE_LABELS[m].label}</dt>
-                <dd className="text-ink-2">{EXAMPLES[m]}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <section className="border-y border-rule bg-white">
+        <section className="border-t border-rule">
           <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <div>
               <h2 className="text-3xl font-extrabold tracking-tight">Reviews come back as siblings</h2>
@@ -141,18 +176,26 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-5 py-16">
-          <div className="max-w-2xl">
-            <h2 className="text-3xl font-extrabold tracking-tight">A guarantee you can check</h2>
-            <p className="mt-3 text-lg">
-              Take a 30-minute baseline on brand-new problems. Practice 20 minutes a day for 6 weeks. Take the final on a different set of brand-new problems. If your score doesn't beat your baseline, you get your money back or 6 more weeks free.
-            </p>
-            <p className="mt-3 text-ink-2">
-              We can't promise a job offer, and anyone who does is guessing. We can promise you'll get measurably better at problems you've never seen, measured the same way at the start and the end.
-            </p>
-            <Link href="/guarantee" className="btn btn-quiet mt-5">
-              Read the terms
-            </Link>
+        <section className="border-t border-rule bg-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-2">
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-tight">See if it worked</h2>
+              <p className="mt-3 text-lg text-ink-2">Take a 30-minute test on unseen problems on day 1, and a matched one after week 6. Compare the scores yourself.</p>
+              <Link href="/measurement" className="btn btn-quiet mt-5">
+                How the tests work
+              </Link>
+            </div>
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-tight">{paymentsOn ? `Start free. Go further for ${priceLabel()}.` : "Free while we're getting started"}</h2>
+              <p className="mt-3 text-lg text-ink-2">
+                {paymentsOn
+                  ? `${FREE_SESSIONS_PER_WEEK} sessions a week are free. The Sprint is ${SPRINT.days / 7} weeks of unlimited practice, a coach that reads your code, and the full report. You pay once.`
+                  : "Every session, the coach and the full report are open to everyone for now."}
+              </p>
+              <Link href="/pricing" className="btn btn-primary mt-5">
+                {paymentsOn ? "See what's included" : "See the plan"}
+              </Link>
+            </div>
           </div>
         </section>
       </main>

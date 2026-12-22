@@ -1,5 +1,7 @@
 /**
- * The Cruxle Guarantee, as code.
+ * The six-week program: which days count, when the final opens, and the rules of a
+ * score guarantee. The guarantee is NOT offered right now (`offered: false`): its
+ * bar has to come from pilot results first. The rules stay here, tested, for then.
  *
  *   Take the baseline, practice 20 active minutes a day for 6 weeks (a few
  *   streak repairs allowed), then take the final test. If your Unseen Problem
@@ -18,6 +20,7 @@ import { addDays, daysBetween } from "./rng";
 import type { LearnerState } from "./state";
 
 export const GUARANTEE = {
+  offered: false as boolean, // turning this on is a public promise; see docs/PAYMENTS_SETUP.md first
   programDays: 42,
   minutesPerDay: 20,
   busyDayMinutes: 10,
@@ -103,7 +106,7 @@ export function guaranteeStatus(state: LearnerState, today: string): GuaranteeSt
     statuses.push({ date, status, minutes });
   }
   const eb = effectiveBaseline(state);
-  const finalUnlocked = daysBetween(start, today) + 1 >= GUARANTEE.programDays && missed === 0;
+  const finalUnlocked = daysBetween(start, today) + 1 >= GUARANTEE.programDays && (missed === 0 || !GUARANTEE.offered);
   let outcome: GuaranteeStatus["outcome"] = "pending";
   if (missed > 0) outcome = "forfeited";
   if (state.program.final && eb) {

@@ -4,7 +4,7 @@ _Builds on [CONCEPT.md](CONCEPT.md). December 2026. Every number marked as a tar
 
 ## The bet in one paragraph
 
-Coding-interview prep is a huge, repeat market that's still served by two kinds of products: libraries of problems (LeetCode) and courses organized by topic (Grokking, AlgoMonster, NeetCode). Both train you to recognize problems you've already seen. Interviews increasingly test problems you haven't, because verbatim LeetCode questions are easy to cheat on with AI. Cruxle trains the missing skill, **reasoning your way from a new problem to an approach that works** (brute force, budget, bottleneck, tool), as a daily habit. It grows through a free two-minute daily puzzle and makes money from a six-week program with a guarantee you can check.
+Coding-interview prep is a huge, repeat market that's still served by two kinds of products: libraries of problems (LeetCode) and courses organized by topic (Grokking, AlgoMonster, NeetCode). Both train you to recognize problems you've already seen. Interviews increasingly test problems you haven't, because verbatim LeetCode questions are easy to cheat on with AI. Cruxle trains the missing skill, **reasoning your way from a new problem to an approach that works** (brute force, budget, bottleneck, tool), as a daily habit. It grows through a free two-minute daily puzzle and makes money from a six-week program built on diagnosing why each learner misses problems.
 
 ## What changed from the concept, and why
 
@@ -48,10 +48,12 @@ The full 20-minute session is the deeper loop for people who have a reason to co
 
 ## How it makes money
 
-Hypotheses to test, not decisions:
+**What people pay for is the diagnosis, not the problems.** Good problems with video solutions are free elsewhere. Knowing why *you* keep missing them isn't. Pricing, the landing page and the Mistake Report all lead with that.
+
+Built in December 2026 at $39 for six weeks, with three free sessions a week. Both are first guesses to test, set in `src/lib/plan.ts`:
 
 - **Free forever:** the Daily Crux, its stats and streaks, plus a few full sessions a week, so people can feel the coach before paying.
-- **The Sprint:** 6 weeks of unlimited sessions, check-ins and the final, with the guarantee. Priced like a short course, not an open-ended subscription. Test a few price points, with a student price and purchasing-power pricing for learners outside the US.
+- **The Sprint:** 6 weeks of unlimited sessions, check-ins, the final, the coach and the full Mistake Report. No score guarantee until pilot results show what bar almost everyone who does the work beats. Priced like a short course, not an open-ended subscription. Test a few price points, with a student price and purchasing-power pricing for learners outside the US.
 - **After the Sprint:** a cheap "stay sharp" plan, or another Sprint before the next season.
 - **Seats:** clubs, career centers, bootcamps and courses buy cohorts, with an organizer dashboard.
 - **Never:** ads inside practice, or selling learner data.
@@ -90,7 +92,7 @@ Hypotheses to test, not decisions:
 
 **Phase 2, public Daily Crux.** Share images, club codes and leaderboards, a Discord bot that posts the daily, installable PWA, reminders, and a launch on campus channels and developer communities. Grow the daily pool to a full year of items.
 
-**Phase 3, paid Sprint.** Payments, the guarantee with reviewed terms, pricing tests, and an organizer dashboard for clubs and career centers.
+**Phase 3, paid Sprint.** Payments are built and wait to be switched on ([PAYMENTS_SETUP.md](PAYMENTS_SETUP.md)). Still to do: the guarantee with reviewed terms, pricing tests, and an organizer dashboard for clubs and career centers.
 
 **Phase 4, breadth.** More patterns (backtracking, union-find, monotonic stack, tries, topological sort, 2-D DP, weighted graphs), more languages (Java, C++, JavaScript), voice Interview Mode with follow-up questions, an AI-assisted interview mode, and native mobile apps for the daily and warm-ups.
 

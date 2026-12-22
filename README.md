@@ -14,7 +14,9 @@
 - **Step-by-step explanations and videos:** for any mistake, the full reasoning with the running-time arithmetic written out, then the reference solution run line by line on a small example with every computation and variable; or the same as a narrated video of at most two minutes (captions, voice, downloadable).
 - **A notebook:** save any explanation, add notes in your own words, export everything as Markdown.
 - **Accounts (optional):** sign up with a name, email and password (or Google or GitHub), and progress, the mistake log and the notebook follow you across devices, merged so devices never erase each other's work. An account page handles your name, password, data download and account deletion.
-- **A guarantee you can check:** a 30-minute baseline and a week-6 final on held-out problems, counterbalanced forms, and active-minute tracking.
+- **A before and after you can check:** a 30-minute baseline and a week-6 final on held-out problems, with counterbalanced forms.
+- **Mistake Report:** the habits behind the week's misses, ranked, with the evidence and what to redo.
+- **Free plan and a paid Sprint:** six weeks of full access through Stripe Checkout, paid once. Off until it's [switched on](docs/PAYMENTS_SETUP.md).
 
 Read the [strategy](docs/STRATEGY.md) for where this is going, and the [original concept](docs/CONCEPT.md) it builds on.
 
@@ -63,7 +65,7 @@ src/lib/coach/      AI coach (server) + client with fallbacks
 src/server/         held-out tests (server only) + signed grading
 src/app/            pages and API routes
 tests/              engine tests, Pyodide harness tests
-docs/               concept, strategy, architecture, content guide, pilot plan
+docs/               concept, strategy, architecture, content guide, pilot plan, accounts and payments setup
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/CONTENT_GUIDE.md](docs/CONTENT_GUIDE.md).
@@ -74,6 +76,6 @@ Any Node host works; Vercel is the simplest (`npm install` runs the Pyodide copy
 
 ## Status
 
-Working MVP, December 2026. Progress, the mistake log and the notebook are stored in the browser and, when signed in, synced to the account. Baseline and final tests are graded on the server, and their signed scores are stored per account. Payments and analytics come next; see the roadmap in [STRATEGY.md](docs/STRATEGY.md#roadmap).
+Working MVP, December 2026. Progress, the mistake log and the notebook are stored in the browser and, when signed in, synced to the account. Baseline and final tests are graded on the server, and their signed scores are stored per account. Payments are built and switched off by default ([setup](docs/PAYMENTS_SETUP.md)). Analytics comes next; see the roadmap in [STRATEGY.md](docs/STRATEGY.md#roadmap).
 
 © 2026 Nora Moor. All rights reserved. "Cruxle" is a working name.

@@ -6,6 +6,7 @@ import { ServerTest } from "@/components/ServerTest";
 import { AppHeader } from "@/components/ui";
 import { GUARANTEE } from "@/lib/engine/guarantee";
 import { dateKey } from "@/lib/engine/rng";
+import { paymentsOn } from "@/lib/plan";
 import type { AssessmentResult, Goal } from "@/lib/engine/state";
 import { updateLearner, useHydrated, useLearner } from "@/lib/store";
 
@@ -113,7 +114,7 @@ export default function StartPage() {
               </li>
             </ul>
             <p className="text-ink-2">
-              Practice {GUARANTEE.minutesPerDay} minutes a day for 6 weeks, then take the final test on a different set of brand-new problems. If you don't beat this score, you get a full refund or another 6 weeks free.
+              Practice {GUARANTEE.minutesPerDay} minutes a day for 6 weeks, then take the final test on a different set of brand-new problems. The difference between the two scores is what you gained.{paymentsOn && " The final is part of the Sprint."}
             </p>
             <Link href="/session" className="btn btn-primary">
               Start your first session
