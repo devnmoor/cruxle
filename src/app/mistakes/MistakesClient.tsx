@@ -300,6 +300,9 @@ export function MistakesClient() {
         <p className="mt-2 max-w-[66ch] text-ink-2">
           Every question you've gotten wrong, in one place, with a step-by-step explanation and a short video for each. Get one right later and it moves to Fixed on its own.
         </p>
+        <Link href="/report" className="mt-2 inline-block font-semibold text-cobalt underline-offset-4 hover:underline">
+          What this week's misses have in common
+        </Link>
       </div>
 
       {log.length === 0 ? (

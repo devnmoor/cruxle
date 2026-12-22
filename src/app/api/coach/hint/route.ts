@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ask, clientKey, clip, leaksCode, practiceProblem, problemContext, rateLimited } from "@/lib/coach/server";
+import { coachIncluded } from "@/server/billing";
 
 const SYSTEM = `You are Cruxle's coach for coding-interview practice. Your job is to help the learner find the insight themselves.
 
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
 
   const hintsUsed = Math.max(0, Math.min(4, Number(body.hintsUsed) || 0));
   const fallback = { text: problem.hints[Math.min(hintsUsed, 3)], source: "ladder" as const, rung: Math.min(hintsUsed, 3) };
+
+  if (!(await coachIncluded())) return NextResponse.json(fallback);
 
   const user = [
     problemContext(problem),

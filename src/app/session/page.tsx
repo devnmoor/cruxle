@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ProblemPlan } from "@/components/ProblemPlan";
 import { ProblemWorkspace, type ApproachPlan, type WorkspaceResult } from "@/components/ProblemWorkspace";
 import { SessionBar, type StageId } from "@/components/SessionBar";
+import { DiagnosisUpsell, SessionLimit } from "@/components/Sprint";
 import { ThinkingPath } from "@/components/ThinkingPath";
 import { AppHeader, Pre } from "@/components/ui";
 import { WarmupCard } from "@/components/WarmupCard";
@@ -31,6 +32,8 @@ import {
   type StepAnswer,
 } from "@/lib/engine/state";
 import { getLearner, updateLearner, useHydrated, useLearner } from "@/lib/store";
+import { freeSessionsLeft } from "@/lib/access";
+import { useAccess } from "@/lib/useAccess";
 import { useActiveTime } from "@/lib/useActiveTime";
 
 type Stage = StageId | "summary";
@@ -49,9 +52,24 @@ function Session() {
   const mode = params.get("mode") === "busy" ? "busy" : "full";
   const [plan, setPlan] = useState<SessionPlan | null>(null);
 
+  // Checked once, before the session is built: finishing the last free one never interrupts it.
+  const access = useAccess();
+  const limited = hydrated && !access.loading && !access.active && freeSessionsLeft(getLearner()) === 0;
+
   useEffect(() => {
-    if (hydrated && !plan) setPlan(buildSessionPlan(getLearner(), new Date(), mode));
-  }, [hydrated, plan, mode]);
+    if (hydrated && !plan && !access.loading && !limited) setPlan(buildSessionPlan(getLearner(), new Date(), mode));
+  }, [hydrated, plan, mode, access.loading, limited]);
+
+  if (!plan && limited) {
+    return (
+      <>
+        <AppHeader />
+        <main className="mx-auto max-w-6xl px-5 py-10">
+          <SessionLimit />
+        </main>
+      </>
+    );
+  }
 
   if (!plan) {
     return (
@@ -350,6 +368,7 @@ function Debrief({
         ) : (
           <p className="text-ink-2">{attempt.hintsUsed > 1 ? `No mistake to log; you used ${attempt.hintsUsed} hints, so this family comes back sooner.` : "Nothing broke. This problem's family comes back later as a sibling to make sure it sticks."}</p>
         )}
+        {mistake && !attempt.solved && <DiagnosisUpsell />}
         <details className="text-[0.95rem]" open={corrected ? false : undefined}>
           <summary className="cursor-pointer font-semibold text-cobalt">{corrected ? "Tagged. Change it again" : "Not right? Tag it yourself"}</summary>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -430,7 +449,7 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepA
         {missedTools.length > 0 && <li>Tomorrow brings back {missedTools.map((p) => patternById[p].name.toLowerCase()).join(", ")} in a new problem.</li>}
         {attempt?.mistake && <li>Your "{MISTAKE_LABELS[attempt.mistake].short.toLowerCase()}" mistake comes back as tomorrow's warm-up.</li>}
         {attempt && <li>{problemById[attempt.problemId].title} returns as a sibling problem when it's due for review.</li>}
-        {plan.mode === "busy" && <li>Busy-day sessions keep your streak. One a week counts toward the guarantee.</li>}
+        {plan.mode === "busy" && <li>Busy-day sessions keep your streak. One a week counts as a full program day.</li>}
       </ul>
       {missedToday > 0 && (
         <div className="rounded-lg bg-cobalt-wash px-5 py-4">
@@ -438,9 +457,14 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepA
             {missedToday} question{missedToday === 1 ? "" : "s"} you missed today {missedToday === 1 ? "is" : "are"} in your mistake log.
           </p>
           <p className="text-ink-2">Each one has a step-by-step explanation and a short video. Save the ones worth keeping to your notebook.</p>
-          <Link href="/mistakes" className="btn btn-primary mt-3">
-            Review your mistakes
-          </Link>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Link href="/mistakes" className="btn btn-primary">
+              Review your mistakes
+            </Link>
+            <Link href="/report" className="btn btn-quiet">
+              This week's report
+            </Link>
+          </div>
         </div>
       )}
       <div className="flex flex-wrap gap-3">

@@ -66,7 +66,7 @@ Everything is stateless, so it runs on serverless hosts. Learner code still runs
 | `mistakes.ts` | The mistake log, built from the logs above (path steps, coding attempts, warm-up answers, retries) as one entry per question key (`step:<problem>:<step>`, `code:<problem>`, `pf:<pitfall>`, `crux:<problem>`), with its status (open, fixed by a later right answer, or marked understood) and the statistics on the Mistakes page. Baseline and final tests are never included. |
 | `explain.ts` | Explanations for any question key: the question with every option, the learner's wrong answer and why, the four reasoning steps with the running-time arithmetic (`costMath`), the crux and advice. |
 | `video.ts` | The explainer video's timeline from an explanation and its walkthrough: scenes with captions and spoken lines, the code run in beats (one per loop round), fitted under two minutes by dropping the least important beats. |
-| `guarantee.ts` | 42-day program, 20 active minutes a day, one busy day a week, 4 repairs, the week-1 baseline adjustment, and the outcome. All thresholds are in one `GUARANTEE` object. |
+| `guarantee.ts` | The guarantee is not offered now (`GUARANTEE.offered`); with it off, the final opens on day 42 whatever was missed. 42-day program, 20 active minutes a day, one busy day a week, 4 repairs, the week-1 baseline adjustment, and the outcome. All thresholds are in one `GUARANTEE` object. |
 | `daily.ts` | The daily problem (same for everyone, cycling through every practice problem before repeating), tiles by tries per step, share text and codes, and stats. |
 | `insights.ts` | "Budget is your strongest step; bottleneck is your weakest", "you rush when timed", "X fades after a week away", and per-pattern skill sentences. |
 | `activity.ts` | Active-minute accounting: tab visible and an interaction within the last 60 s. |
@@ -85,6 +85,16 @@ Enabled when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - **Account page:** `/account` (name, ways to log in, change password at `/account/password`, sync status, download my data, delete account). Deletion is `POST /api/account/delete`: the server checks the session and deletes the user with the secret key; the tables cascade.
 - **Sync:** progress stays local-first. When signed in, `sync.ts` checks the saved row's `updated_at` on sign-in, on returning to the tab and a few seconds after changes; if it changed, it downloads and merges (`merge.ts`), then uploads if anything is new. "Erase progress" records a reset that other devices honor. `tests/sync.test.ts` runs two simulated devices against one account.
 - **Data:** `supabase/migrations/0001_init.sql`. `learner_state` (one JSON row per user; users read and write only their own row) and `assessment_results` (users read theirs; only the server writes, via `/api/results`, after `verifyReceipt` checks the grading signature; one baseline and one final per account; a final must use the other form and come later; a receipt can be saved once). The policies were checked on Postgres 16 with a stand-in `auth` schema: another user can't read, overwrite or insert rows, and no browser can write a score.
+
+## Payments and access (optional; `src/lib/plan.ts`, `src/lib/access.ts`, `src/server/billing.ts`)
+
+Off unless `NEXT_PUBLIC_PAYMENTS=on`; until then nothing is limited or for sale. Setup: [PAYMENTS_SETUP.md](PAYMENTS_SETUP.md).
+
+- **Buying:** `/pricing` calls `/api/checkout`, which refuses unless every piece the Sprint promises is configured, then opens Stripe's hosted checkout. The price comes from `plan.ts`, never from the browser.
+- **Granting:** `fulfillCheckout` runs from both the signed webhook (`/api/stripe/webhook`) and the return page (`/welcome`, via `/api/checkout/confirm`). It re-reads the session from Stripe and inserts one row in `purchases`; the unique session id makes repeats harmless. A full refund ends access.
+- **Checking:** learners can read only their own `purchases`, and only the server can write them. The coach routes check access on the server, because each request costs money. The weekly session limit and the final test are checked in the browser: progress is local-first and practice content ships with the page, so someone determined can get around them.
+- **When the check fails** (offline, database down), pages stay open rather than locking out someone who paid. The coach falls back to built-in hints.
+- **Mistake Report** (`src/lib/engine/report.ts`, `/report`): the last seven days of the mistake log, turned into ranked findings. It waits for 8 answers.
 
 ## Mistake log, explanations, videos and notebook
 

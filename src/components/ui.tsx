@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { segmentTerms } from "@/lib/glossary";
+import { SUPPORT_EMAIL } from "@/lib/plan";
 import { AccountButton } from "./Account";
 import { TermButton } from "./Glossary";
 
@@ -18,7 +19,15 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-rule">
       <div className="mx-auto max-w-6xl px-5 py-5 text-sm text-ink-2">
-        <p>© {new Date().getFullYear()} Nora Moor. All rights reserved.</p>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <p>© {new Date().getFullYear()} Nora Moor. All rights reserved.</p>
+          <nav className="flex flex-wrap gap-x-5 gap-y-1" aria-label="Footer">
+            <Link href="/pricing" className="hover:text-ink">Pricing</Link>
+            <Link href="/terms" className="hover:text-ink">Terms and refunds</Link>
+            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            {SUPPORT_EMAIL && <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-ink">Contact</a>}
+          </nav>
+        </div>
       </div>
     </footer>
   );

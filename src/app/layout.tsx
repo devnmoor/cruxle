@@ -14,10 +14,10 @@ export const metadata: Metadata = {
   authors: [{ name: "Nora Moor", url: "https://github.com/devnmoor" }],
   creator: "Nora Moor",
   description:
-    "A 20-minute daily coach for coding interviews. Practice reasoning from brute force to the right tool, with the help fading as you improve. Free daily puzzle, no sign-up.",
+    "Find out why you miss coding problems, and fix it in 20 minutes a day. Cruxle diagnoses each miss and builds your next session around it. Free daily puzzle, no sign-up.",
   openGraph: {
     title: "Cruxle",
-    description: "Stop memorizing solutions. Learn to find them: brute force, budget, bottleneck, tool.",
+    description: "Find out why you miss coding problems, and fix it in 20 minutes a day.",
     type: "website",
     images: [{ url: "/api/og", width: 1200, height: 630 }],
   },

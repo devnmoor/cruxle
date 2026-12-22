@@ -243,7 +243,13 @@ describe("guarantee", () => {
     for (let i = 0; i < days; i++) out.days[addDays(start, i)] = { activeMs: minutes * 60000, sessionDone: true, busyDay: false };
     return out;
   }
-  it("unlocks the final only after 42 qualifying days", () => {
+  it("opens the final on day 42 even with missed days, while no guarantee depends on them", () => {
+    expect(GUARANTEE.offered).toBe(false);
+    const st = guaranteeStatus(practiced(enrolled(), 10), addDays(start, 41));
+    expect(st.missedDays).toBeGreaterThan(0);
+    expect(st.finalUnlocked).toBe(true);
+  });
+  it("unlocks the final only on day 42", () => {
     const s = practiced(enrolled(), 41);
     expect(guaranteeStatus(s, addDays(start, 40)).finalUnlocked).toBe(false);
     const s2 = practiced(enrolled(), 42);

@@ -10,6 +10,8 @@ import { exportLearner, resetLearner, updateLearner, useLearner } from "@/lib/st
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { refreshUser, signOut, syncNow, useAccount } from "@/lib/sync";
+import { paymentsOn, SUPPORT_EMAIL } from "@/lib/plan";
+import { useAccess } from "@/lib/useAccess";
 
 const PROVIDER: Record<string, string> = { email: "Email", google: "Google", github: "GitHub" };
 
@@ -25,6 +27,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function AccountClient() {
   const a = useAccount();
   const learner = useLearner();
+  const access = useAccess();
   const router = useRouter();
   const [name, setName] = useState<string | null>(null);
   const [nameMsg, setNameMsg] = useState<string | null>(null);
@@ -149,6 +152,30 @@ export function AccountClient() {
         </form>
       </Section>
 
+      {paymentsOn && !access.loading && (
+        <Section title="Your plan">
+          <p>
+            {access.active && access.until
+              ? `Sprint, until ${new Date(access.until).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. It doesn't renew.`
+              : access.purchased
+                ? "Free plan. Your Sprint has ended, and your final test is still open to you."
+                : "Free plan."}
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            {!access.active && (
+              <Link href="/pricing" className="btn btn-primary">
+                See the Sprint
+              </Link>
+            )}
+            {access.purchased && (
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-cobalt underline-offset-4 hover:underline">
+                Help with a payment or refund
+              </a>
+            )}
+          </div>
+        </Section>
+      )}
+
       <Section title="Logging in">
         <p>
           <span className="text-ink-2">Email:</span> {a.email}
@@ -198,7 +225,7 @@ export function AccountClient() {
       <section className="space-y-3 rounded-lg border-[1.5px] border-wrong/40 bg-white px-5 py-5">
         <h2 className="text-lg font-extrabold text-wrong">Delete account</h2>
         <p className="text-ink-2">
-          This permanently deletes your account, the progress saved to it, and your baseline and final test results. It can't be undone. Download your data first if you want a copy.
+          This permanently deletes your account, the progress saved to it, and your baseline and final test results. It can't be undone, and it ends any Sprint you have left without a refund. Download your data first if you want a copy.
         </p>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={eraseLocal} onChange={(e) => setEraseLocal(e.target.checked)} className="h-4 w-4 accent-[var(--color-wrong)]" />
