@@ -23,6 +23,9 @@ export function authMessage(raw: string): string {
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "There's already an account with this email. Log in instead, or reset your password.";
   if (m.includes("invalid login credentials")) return "That email and password don't match. Check them, or reset your password.";
   if (m.includes("email not confirmed")) return "Confirm your email first: open the link we sent you. Check spam if it isn't there.";
+  if (m.includes("not authorized") || m.includes("error sending") || m.includes("email rate limit"))
+    return "We couldn't send your confirmation email. You can keep practicing without an account: your progress is saved in this browser and comes with you when you sign up later.";
+  if (m.includes("provider is not enabled")) return "That way of signing in isn't available yet. Use your email instead.";
   if (m.includes("rate limit") || m.includes("too many")) return "Too many tries. Wait a minute and try again.";
   return raw;
 }

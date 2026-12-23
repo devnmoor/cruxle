@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useCloseGlossary } from "@/components/Glossary";
 import { ProblemPlan } from "@/components/ProblemPlan";
 import { ProblemWorkspace, type ApproachPlan, type WorkspaceResult } from "@/components/ProblemWorkspace";
 import { SessionBar, type StageId } from "@/components/SessionBar";
@@ -100,9 +101,11 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
   useActiveTime(stage !== "summary");
 
   // Each new problem or stage starts at the top, not wherever the last one was scrolled to.
+  const closeGlossary = useCloseGlossary();
   useEffect(() => {
+    closeGlossary();
     window.scrollTo({ top: 0 });
-  }, [stage, qi, approach]);
+  }, [stage, qi, approach, closeGlossary]);
 
   const done = stages.slice(0, Math.max(0, stages.indexOf(stage as StageId))) as StageId[];
   const timerOn = learner.settings.timer;
@@ -182,8 +185,9 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
 
         {stage === "warmup" && plan.warmup[wi] && (
           <section className="mx-auto max-w-3xl" aria-label="Warm-up">
-            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">Fix yesterday</h1>
-            <p className="mb-5 text-ink-2">Built from your own recent mistakes.</p>
+            {/* With nothing missed yet, the warm-up is a general one, so don't claim otherwise. */}
+            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">{plan.warmup[0].id.startsWith("auto-") ? "Warm up" : "Fix yesterday"}</h1>
+            <p className="mb-5 text-ink-2">{plan.warmup[0].id.startsWith("auto-") ? "One quick question. After today, warm-ups come from your own mistakes." : "Built from your own recent mistakes."}</p>
             <WarmupCard
               key={plan.warmup[wi].id}
               item={plan.warmup[wi]}

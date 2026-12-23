@@ -116,6 +116,19 @@ function renderInline(s: string, linked: Set<string> | null): ReactNode {
   });
 }
 
+/** One line of text where `backticks` mean code, and nothing else is special. */
+export function CodeText({ text }: { text: string }) {
+  return text.split(/(`[^`]+`)/g).map((part, i) =>
+    part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
+      <code key={i} className="rounded bg-[#eef1f6] px-1 py-0.5 font-mono text-[0.92em]">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
+
 export function Pre({ children }: { children: string }) {
   return (
     <pre className="overflow-x-auto rounded-md bg-[#eef1f6] px-3.5 py-3 font-mono text-[0.86rem] leading-relaxed whitespace-pre">{children}</pre>

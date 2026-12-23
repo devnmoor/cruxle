@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Problem, Verdict } from "@/lib/bank";
-import { coachHint } from "@/lib/coach/client";
+import { coachAvailable, coachHint } from "@/lib/coach/client";
 import type { TestOutcome } from "@/lib/engine/diagnosis";
 import { getRunner, type LoadError, type RunReport, type TestResult } from "@/lib/runner";
 import { useAccess } from "@/lib/useAccess";
@@ -22,7 +22,7 @@ export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "st
 /** Asks the server which "ran" results passed. */
 export type RemoteCheck = (problemId: string, results: TestResult[]) => Promise<Record<number, boolean> | { error: string }>;
 import { CodeEditor } from "./CodeEditor";
-import { clock, Pre, RichText } from "./ui";
+import { clock, CodeText, Pre, RichText } from "./ui";
 
 export interface WorkspaceResult {
   solved: boolean;
@@ -93,6 +93,10 @@ export function ProblemWorkspace({
 }) {
   const locked = mode === "locked";
   const coachIncluded = useAccess().active;
+  const [coachOn, setCoachOn] = useState(false);
+  useEffect(() => {
+    if (!locked) void coachAvailable().then(setCoachOn);
+  }, [locked]);
   const [phase, setPhase] = useState<"code" | "solved">("code");
   const plan = approach?.plan ?? "";
   const [code, setCode] = useState(problem.starter);
@@ -266,12 +270,12 @@ export function ProblemWorkspace({
                         </button>
                       )}
                     </div>
-                    {open && (i === 3 ? <div className="mt-2"><Pre>{h}</Pre></div> : <p className="mt-1">{h}</p>)}
+                    {open && (i === 3 ? <div className="mt-2"><Pre>{h}</Pre></div> : <p className="mt-1"><CodeText text={h} /></p>)}
                   </li>
                 );
               })}
             </ol>
-            {!coachIncluded ? (
+            {!coachOn ? null : !coachIncluded ? (
               <p className="rounded-md bg-cobalt-wash px-3 py-3 text-sm text-ink-2">
                 Still stuck? In the Sprint, you can ask the coach about your own code.{" "}
                 <Link href="/pricing" target="_blank" className="font-semibold text-cobalt underline-offset-4 hover:underline">

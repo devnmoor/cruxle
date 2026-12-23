@@ -9,7 +9,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, u
 import { glossaryById, type GlossaryTerm } from "@/lib/bank";
 import { segmentTerms, termsIn } from "@/lib/glossary";
 
-const Ctx = createContext<{ open: (id: string) => void } | null>(null);
+const Ctx = createContext<{ open: (id: string) => void; close: () => void } | null>(null);
 
 /**
  * `brief` is for tests: the definition only, without "when to use it" (which would
@@ -19,7 +19,7 @@ export function GlossaryProvider({ children, brief = false }: { children: React.
   const [termId, setTermId] = useState<string | null>(null);
   const open = useCallback((id: string) => setTermId(id), []);
   const close = useCallback(() => setTermId(null), []);
-  const value = useMemo(() => ({ open }), [open]);
+  const value = useMemo(() => ({ open, close }), [open, close]);
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -30,6 +30,12 @@ export function GlossaryProvider({ children, brief = false }: { children: React.
 
 function useGlossary() {
   return useContext(Ctx);
+}
+
+const noop = () => {};
+/** For moving to a new screen: an open definition would cover it, mostly on phones. */
+export function useCloseGlossary(): () => void {
+  return useGlossary()?.close ?? noop;
 }
 
 function GlossaryPanel({ term, onClose, onOpen, brief }: { term: GlossaryTerm; onClose: () => void; onOpen: (id: string) => void; brief: boolean }) {

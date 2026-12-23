@@ -13,6 +13,6 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
   }
-  const reason = url.searchParams.get("error_description") ?? "The sign-in link didn't work. It may have expired or already been used.";
+  const reason = url.searchParams.get("error_description") ?? "That link couldn't log you in here. If you were confirming your email, it's probably confirmed now: log in with your password. Links also stop working once they're used or expire.";
   return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(reason)}`, url.origin));
 }

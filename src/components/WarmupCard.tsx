@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { bank, MISTAKE_LABELS, problemById, type Pitfall } from "@/lib/bank";
 import { cruxQuestion } from "@/lib/engine/planner";
 import type { WarmupItem } from "@/lib/engine/state";
+import { CodeText } from "./ui";
 
 const pitfallById: Record<string, Pitfall & { problemId: string }> = Object.fromEntries(
   bank.problems.flatMap((p) => p.pitfalls.map((pf) => [pf.id, { ...pf, problemId: p.id }])),
@@ -33,7 +34,7 @@ export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correc
       <p className="text-sm text-ink-2">
         {item.reason}. <span className="font-semibold text-ink">{q.tag}</span>
       </p>
-      <h3 className="max-w-[60ch] text-xl font-bold leading-snug">{q.prompt}</h3>
+      <h3 className="max-w-[60ch] text-xl font-bold leading-snug"><CodeText text={q.prompt} /></h3>
       <div className="grid gap-2">
         {q.options.map((o, i) => {
           let cls = "border-rule bg-white hover:border-ink-2";
@@ -46,9 +47,9 @@ export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correc
               type="button"
               disabled={answered}
               onClick={() => setPick(i)}
-              className={`rounded-lg border-[1.5px] px-4 py-3 text-left text-[1rem] leading-snug disabled:cursor-default ${cls} ${o.length > 70 ? "" : "font-mono text-[0.95rem]"}`}
+              className={`rounded-lg border-[1.5px] px-4 py-3 text-left text-[1rem] leading-snug disabled:cursor-default ${cls}`}
             >
-              {o}
+              <CodeText text={o} />
             </button>
           );
         })}
@@ -56,7 +57,7 @@ export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correc
       {answered && (
         <div className="space-y-3">
           <p className={`rounded-lg px-4 py-3 ${pick === q.answer ? "bg-right-wash" : "bg-wrong-wash"}`}>
-            <strong>{pick === q.answer ? "Yes." : "Not quite."}</strong> {q.why}
+            <strong>{pick === q.answer ? "Yes." : "Not quite."}</strong> <CodeText text={q.why} />
           </p>
           <button type="button" className="btn btn-primary" onClick={() => onDone(pick === q.answer, pick ?? undefined)} autoFocus>
             Next

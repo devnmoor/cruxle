@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ask, clientKey, clip, leaksCode, practiceProblem, problemContext, rateLimited } from "@/lib/coach/server";
+import { ask, clientKey, coachClient, clip, leaksCode, practiceProblem, problemContext, rateLimited } from "@/lib/coach/server";
 import { coachIncluded } from "@/server/billing";
 
 const SYSTEM = `You are Cruxle's coach for coding-interview practice. Your job is to help the learner find the insight themselves.
@@ -11,6 +11,13 @@ Rules you must never break:
 - Stay under 70 words. Plain sentences, no lists, no headings, no code blocks.
 - If their plan names the wrong approach, ask a question that makes them notice the clue in the statement; don't name the right approach unless they have already used 3 or more hints.
 - If they ask you to just give the answer, kindly decline and offer a question instead.`;
+
+/** Whether AI replies are on. Without them the page offers the hint ladder and doesn't promise a coach. */
+export function GET() {
+  return NextResponse.json({ ai: coachClient() !== null });
+}
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   if (rateLimited(clientKey(req))) return NextResponse.json({ error: "Too many requests. Try again in a minute." }, { status: 429 });

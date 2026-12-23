@@ -46,7 +46,7 @@ Redeploy (or restart `npm run dev`) after adding them: the public values are bui
 
 The same provider sends **email links** (the "Email me a log-in link instead" option) and **password resets** ("Forgot your password?" sends a link to `/account/password`).
 
-Supabase's built-in email sender is rate-limited and meant for testing, so before launch set up a real sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark or SES all work). Under **Emails > Templates** you can reword the confirmation and reset emails; keep the `{{ .ConfirmationURL }}` link in them.
+**Supabase's built-in email sender only delivers to members of your own Supabase team**, a couple of messages an hour. Everyone else's sign-up fails until you set up a real sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark or SES all work). Under **Emails > Templates** you can reword the confirmation and reset emails; keep the `{{ .ConfirmationURL }}` link in them.
 
 **Google** (Authentication > Sign In / Providers > Google):
 
@@ -60,7 +60,7 @@ Supabase's built-in email sender is rate-limited and meant for testing, so befor
 2. Homepage URL: your site. Authorization callback URL: the same Supabase callback URL as above.
 3. Paste the client ID and a new client secret into Supabase and enable the provider.
 
-A provider that isn't enabled shows an error when its button is pressed; nothing else breaks.
+The sign-up and log-in pages ask Supabase which providers are on and only show those buttons, so nothing needs changing in the code. Reload the page after turning one on.
 
 ## 5. Check it
 
