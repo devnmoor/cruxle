@@ -98,10 +98,12 @@ export default function PricingPage() {
               </Link>
             </p>
           </div>
-          <div>
-            <h3 className="font-bold">What happens after {weeks} weeks?</h3>
-            <p className="text-ink-2">You go back to the free plan. You keep your progress, mistake log and notebook, and you can still take the final test. You aren't charged again.</p>
-          </div>
+          {paymentsOn && (
+            <div>
+              <h3 className="font-bold">What happens after {weeks} weeks?</h3>
+              <p className="text-ink-2">You go back to the free plan. You keep your progress, mistake log and notebook, and you can still take the final test. You aren't charged again.</p>
+            </div>
+          )}
         </section>
       </main>
     </>
