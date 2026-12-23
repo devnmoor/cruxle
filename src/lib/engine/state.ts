@@ -2,6 +2,7 @@
  * The learner model and pure reducers. Everything here is deterministic and
  * side-effect free so it can be unit-tested and later moved to a server.
  */
+import type { ClockPrefs } from "./clock";
 import {
   familyMembers,
   MISTAKES,
@@ -57,7 +58,10 @@ export interface AttemptRecord {
   insight?: string;
   insightScore?: number;
   timerOn: boolean;
-  ms: number;
+  ms: number; // time with the question on screen; pauses are kept apart, restarts change nothing
+  pausedMs?: number;
+  pauses?: number;
+  clockRestarts?: number;
 }
 
 export interface WarmupItem {
@@ -160,7 +164,7 @@ export interface LearnerState {
   notebook: NotebookEntry[];
   /** Mistakes the learner marked "got it" (question key -> when). Missing it again reopens it. */
   cleared: Record<string, string>;
-  settings: { timer: boolean; voice?: boolean };
+  settings: { timer: boolean; voice?: boolean; clock?: ClockPrefs };
 }
 
 export function createLearner(now: Date, seed = String(now.getTime())): LearnerState {
@@ -261,19 +265,32 @@ export function applyAttempt(state: LearnerState, att: AttemptRecord, now: Date)
   }
   let warmups = state.warmups;
   if (att.mistake) {
-    const pf = pickPitfall(att.problemId, att.mistake);
-    if (pf && !warmups.some((w) => w.refId === pf.id)) {
+    // A trap they just had would only test memory, so take another one, or this problem's own insight.
+    const taken = recentWarmups(state, now);
+    warmups.forEach((w) => taken.add(w.refId));
+    const pf = pickPitfall(att.problemId, att.mistake, taken);
+    const refId = pf?.id ?? att.problemId;
+    if (!taken.has(refId)) {
       warmups = [
         ...warmups,
-        { id: `w-${att.id}`, kind: "pitfall", refId: pf.id, reason: `From ${problemById[att.problemId].title}: ${att.mistake.replace("_", " ")}`, createdAt: at, tries: 0 },
+        { id: `w-${att.id}`, kind: pf ? "pitfall" : "crux", refId, reason: `From ${problemById[att.problemId].title}: ${att.mistake.replace("_", " ")}`, createdAt: at, tries: 0 },
       ];
     }
   }
   return { ...state, skills, cards, warmups: warmups.slice(-12), attempts: [...state.attempts, att].slice(-1000) };
 }
 
+/** A warm-up question stays away this long once answered; a missed one gets its second try after RETRY_DAYS. */
+const WARMUP_REST_DAYS = 14;
+export const RETRY_DAYS = 3;
+
+export function recentWarmups(state: LearnerState, now: Date): Set<string> {
+  const since = now.getTime() - (WARMUP_REST_DAYS - 0.5) * 86_400_000;
+  return new Set(state.warmupLog.filter((w) => Date.parse(w.at) > since).map((w) => w.refId));
+}
+
 /** Best warm-up question for a mistake: same problem, then its siblings, then same pattern, then anywhere. */
-export function pickPitfall(problemId: string, mistake: MistakeType): Pitfall | null {
+export function pickPitfall(problemId: string, mistake: MistakeType, taken: Set<string> = new Set()): Pitfall | null {
   const p = problemById[problemId];
   const tiers: Pitfall[][] = [
     p.pitfalls,
@@ -282,7 +299,7 @@ export function pickPitfall(problemId: string, mistake: MistakeType): Pitfall | 
     practiceProblems.flatMap((q) => q.pitfalls),
   ];
   for (const tier of tiers) {
-    const hit = tier.find((pf) => pf.mistake === mistake);
+    const hit = tier.find((pf) => pf.mistake === mistake && !taken.has(pf.id));
     if (hit) return hit;
   }
   return null;
@@ -301,18 +318,17 @@ export function applyDebrief(state: LearnerState, attemptId: string, insight: st
   return { ...state, attempts, warmups };
 }
 
-export function resolveWarmup(state: LearnerState, warmupId: string, correct: boolean, now: Date, pick?: number): LearnerState {
-  const w = state.warmups.find((x) => x.id === warmupId);
-  if (!w) return state;
+/** Takes the item itself, because general warm-ups are never in the queue but still have to be remembered. */
+export function resolveWarmup(state: LearnerState, w: WarmupItem, correct: boolean, now: Date, pick?: number): LearnerState {
   const warmupLog =
     typeof pick === "number"
       ? [...state.warmupLog, { itemId: w.id, kind: w.kind, refId: w.refId, pick, correct, at: now.toISOString() }].slice(-2000)
       : state.warmupLog;
   state = { ...state, warmupLog };
-  let warmups = state.warmups.filter((x) => x.id !== warmupId);
+  let warmups = state.warmups.filter((x) => x.id !== w.id);
   if (!correct && w.tries < 1) {
-    // Missed it again: bring it back once more, at the back of the queue.
-    warmups = [...warmups, { ...w, tries: w.tries + 1, createdAt: now.toISOString() }];
+    // Missed: bring it back once more, a few days later.
+    warmups = [...warmups, { ...w, id: `again-${w.id}`, reason: "You missed this one a few days ago", tries: w.tries + 1, createdAt: now.toISOString() }];
   }
   return { ...state, warmups };
 }

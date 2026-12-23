@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { STEP_LABELS, type PathOption, type PathStep, type StepKind, type Verdict } from "@/lib/bank";
 import { termsIn } from "@/lib/glossary";
 import { GlossaryText, TermChips } from "./Glossary";
+import { useQuestionNow } from "./QuestionClock";
 import { RichText } from "./ui";
 
 /** A step as the browser may see it: in server tests only the option texts arrive. */
@@ -55,6 +56,7 @@ export function ThinkingPath({
   doneLabel?: string;
   header?: React.ReactNode;
 }) {
+  const now = useQuestionNow();
   const [si, setSi] = useState(0);
   const [picks, setPicks] = useState<number[]>([]);
   const answers = useRef<PathAnswer[]>([]);
@@ -68,8 +70,8 @@ export function ThinkingPath({
     setSi(0);
     setPicks([]);
     answers.current = [];
-    stepStart.current = performance.now();
-  }, [id]);
+    stepStart.current = now();
+  }, [id, now]);
 
   const step = steps[si];
   // Terms in the prompt are already tappable inline; the chip row covers the options.
@@ -115,7 +117,7 @@ export function ThinkingPath({
     if (si + 1 < steps.length) {
       setSi(si + 1);
       setPicks([]);
-      stepStart.current = performance.now();
+      stepStart.current = now();
     } else {
       onDone(answers.current);
     }
@@ -123,7 +125,7 @@ export function ThinkingPath({
 
   function pick(i: number) {
     if (solved || picks.includes(i)) return;
-    if (picks.length === 0) firstMs.current = Math.round(performance.now() - stepStart.current);
+    if (picks.length === 0) firstMs.current = Math.round(now() - stepStart.current);
     const next = [...picks, i];
     if (mode === "test") {
       advance(record(next));

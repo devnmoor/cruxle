@@ -144,7 +144,7 @@ describe("learner state", () => {
     expect(s.warmups.length).toBe(1);
     const pf = bank.problems.flatMap((p) => p.pitfalls).find((x) => x.id === s.warmups[0].refId)!;
     expect(pf.mistake).toBe("boundary");
-    s = resolveWarmup(s, s.warmups[0].id, true, NOW);
+    s = resolveWarmup(s, s.warmups[0], true, NOW);
     expect(s.warmups.length).toBe(0);
   });
   it("queues a crux warm-up when the debrief misses the idea", () => {

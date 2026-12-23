@@ -22,7 +22,7 @@ import {
 import { paramsFor, pCorrect } from "./bkt";
 import { dateKey, hashString, mulberry32, seededShuffle } from "./rng";
 import { dueKeys } from "./scheduler";
-import { skill, type LearnerState, type WarmupItem } from "./state";
+import { recentWarmups, RETRY_DAYS, skill, type LearnerState, type WarmupItem } from "./state";
 
 export const TARGET_SOLVE_RATE = 0.7;
 
@@ -74,46 +74,78 @@ function lastProblemPattern(state: LearnerState): PatternId | null {
   return last ? last.pattern : null;
 }
 
-function attemptedIds(state: LearnerState): Set<string> {
-  return new Set(state.attempts.map((a) => a.problemId));
+const DAY_MS = 86_400_000;
+/** A thinking problem or warm-up question stays away at least this long before it can come back. */
+export const REST_DAYS = 14;
+
+/** When each problem was last coded, and last seen in any form. */
+function history(state: LearnerState): { coded: Map<string, number>; seen: Map<string, number> } {
+  const coded = new Map<string, number>();
+  const seen = new Map<string, number>();
+  const note = (m: Map<string, number>, id: string, at: string) => m.set(id, Math.max(m.get(id) ?? 0, Date.parse(at)));
+  for (const a of state.attempts) {
+    note(coded, a.problemId, a.endedAt);
+    note(seen, a.problemId, a.endedAt);
+  }
+  for (const a of state.pathLog) note(seen, a.problemId, a.at);
+  return { coded, seen };
 }
 
-export function chooseProblem(state: LearnerState, now: Date): PlannedProblem | null {
-  const tried = attemptedIds(state);
-  const yesterday = lastProblemPattern(state);
+/** 0 (solid) to 1 (weak), from both coding a topic and recognizing it. */
+function weakness(state: LearnerState, pattern: PatternId): number {
+  return 1 - (skill(state, `implement:${pattern}`).pL + skill(state, `recognize:${pattern}`).pL) / 2;
+}
 
-  // 1) A family is due for review: serve the sibling seen least (ideally never).
+/**
+ * The coding problem. One rule beats everything else: never one they've coded while
+ * there's one they haven't. A due review is met by an unseen sibling, or by another
+ * unseen problem on the same topic once the siblings are used up.
+ */
+export function chooseProblem(state: LearnerState, now: Date): PlannedProblem | null {
+  const { coded, seen } = history(state);
+  const fresh = practiceProblems.filter((p) => !coded.has(p.id));
+
+  if (fresh.length === 0) {
+    // Everything has been coded: the one from longest ago, never a recent one.
+    const oldest = [...practiceProblems].sort((a, b) => coded.get(a.id)! - coded.get(b.id)!)[0];
+    if (!oldest || now.getTime() - coded.get(oldest.id)! < REST_DAYS * DAY_MS) return null;
+    return { problemId: oldest.id, reason: "review", pSolve: pSolve(state, oldest), why: "You've coded every problem here once. This is the one from longest ago, to check that it stuck." };
+  }
+
+  const yesterday = lastProblemPattern(state);
+  const rand = mulberry32(hashString(`problem-${dateKey(now)}-${state.createdAt}`));
+  const rank = (pool: Problem[]) =>
+    pool
+      .map((p) => {
+        const ps = pSolve(state, p);
+        let score = Math.abs(ps - TARGET_SOLVE_RATE);
+        if (p.pattern === yesterday) score += 0.15; // interleave: avoid the same pattern two days running
+        // Prefer opening a fresh family over its sibling, so siblings stay available for reviews.
+        if (familyMembers(p.family).some((s) => coded.has(s.id))) score += 0.2;
+        const last = seen.get(p.id);
+        if (last !== undefined) score += now.getTime() - last < 5 * DAY_MS ? 0.6 : 0.15; // just reasoned through it
+        score -= 0.6 * weakness(state, p.pattern); // practice what's weak
+        score += rand() * 0.02; // stable tie-break
+        return { p, score, ps };
+      })
+      .sort((a, b) => a.score - b.score);
+
+  // 1) A family is due for review: same idea, a problem they haven't coded.
   for (const key of dueKeys(state.cards, now, "family:")) {
-    const family = key.slice("family:".length);
-    const members = familyMembers(family).filter((p) => p.pool === "practice");
-    const unseen = members.filter((p) => !tried.has(p.id));
-    const pick = (unseen.length ? unseen : members).sort((a, b) => lastSeen(state, a.id) - lastSeen(state, b.id))[0];
-    if (pick) {
+    const members = familyMembers(key.slice("family:".length));
+    const sibling = rank(fresh.filter((p) => members.some((m) => m.id === p.id)))[0];
+    if (sibling) {
       return {
-        problemId: pick.id,
+        problemId: sibling.p.id,
         reason: "review",
-        pSolve: pSolve(state, pick),
+        pSolve: sibling.ps,
         why: `Review: a sibling of a problem you met before. Same core idea, new story and numbers, so remembering the answer won't help.`,
       };
     }
   }
 
-  // 2) Something new, as close to a 70% solve chance as possible, interleaved and leaning to weak patterns.
-  const candidates = practiceProblems.filter((p) => !tried.has(p.id));
-  if (candidates.length === 0) return null;
-  const rand = mulberry32(hashString(`problem-${dateKey(now)}-${state.createdAt}`));
-  let best: { p: Problem; score: number; ps: number } | null = null;
-  for (const p of candidates) {
-    const ps = pSolve(state, p);
-    let score = Math.abs(ps - TARGET_SOLVE_RATE);
-    if (p.pattern === yesterday) score += 0.15; // interleave: avoid the same pattern two days running
-    // Prefer opening a fresh family over its sibling, so siblings stay available for reviews.
-    if (familyMembers(p.family).some((s) => tried.has(s.id))) score += 0.2;
-    score -= 0.05 * (1 - skill(state, `implement:${p.pattern}`).pL); // nudge toward weaker patterns
-    score += rand() * 0.02; // stable tie-break
-    if (!best || score < best.score) best = { p, score, ps };
-  }
-  if (!best) return null;
+  // 2) Something new, near a 70% solve chance, interleaved and leaning to weak topics.
+  const best = rank(fresh)[0];
   const reason = best.ps < 0.55 ? "stretch" : "new";
   return {
     problemId: best.p.id,
@@ -121,24 +153,18 @@ export function chooseProblem(state: LearnerState, now: Date): PlannedProblem | 
     pSolve: best.ps,
     why:
       reason === "stretch"
-        ? "A stretch problem: nothing easier is left in this pattern, so expect to use a hint or two."
+        ? "A stretch problem on a topic you're still building, so expect to use a hint or two."
         : `Picked to be just past your comfort zone: about a ${Math.round(best.ps * 100)}% chance you solve it.`,
   };
 }
 
-function lastSeen(state: LearnerState, problemId: string): number {
-  const a = [...state.attempts].reverse().find((x) => x.problemId === problemId);
-  return a ? new Date(a.endedAt).getTime() : 0;
-}
-
 /**
- * Pick problems for quick thinking paths: different patterns from each other and
- * from the main problem, leaning to weak or due patterns, avoiding paths seen in
- * the last week when possible.
+ * Pick problems for quick thinking paths: different topics from each other and from
+ * the main problem, leaning to weak or due ones. Unseen problems always come first;
+ * after that, only ones that have rested, starting with the longest ago.
  */
 export function chooseQuickPaths(state: LearnerState, now: Date, count: number, exclude: string[] = []): string[] {
-  const weekAgo = now.getTime() - 7 * 86400000;
-  const recent = new Set(state.pathLog.filter((a) => new Date(a.at).getTime() >= weekAgo).map((a) => a.problemId));
+  const { seen } = history(state);
   const due = new Set(dueKeys(state.cards, now, "reason:").map((k) => k.slice("reason:".length)));
   const excludedPatterns = new Set(exclude.map((id) => problemById[id]?.pattern).filter(Boolean));
   const rand = mulberry32(hashString(`quick-${dateKey(now)}-${state.createdAt}-${state.pathLog.length}`));
@@ -148,38 +174,53 @@ export function chooseQuickPaths(state: LearnerState, now: Date, count: number, 
       const pc = pCorrect(skill(state, `recognize:${p.pattern}`), paramsFor(`recognize:${p.pattern}`));
       let score = 1 - pc; // weaker patterns first
       if (due.has(p.pattern)) score += 0.5;
-      if (recent.has(p.id)) score -= 1;
       if (excludedPatterns.has(p.pattern)) score -= 0.4;
-      return { p, score: score + rand() * 0.3 };
+      score += rand() * 0.3;
+      const last = seen.get(p.id);
+      const days = last === undefined ? Infinity : (now.getTime() - last) / DAY_MS;
+      // Tiers never mix: unseen, then rested, then (only if it can't be helped) the least recent.
+      const tier = days === Infinity ? 0 : days >= REST_DAYS ? 1 : 2;
+      return { p, tier, score: tier === 2 ? days : score };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => a.tier - b.tier || b.score - a.score);
   const out: string[] = [];
   const used = new Set<PatternId>();
-  for (const { p } of scored) {
-    if (used.has(p.pattern)) continue;
-    out.push(p.id);
-    used.add(p.pattern);
-    if (out.length === count) break;
+  for (const allowSameTopic of [false, true]) {
+    for (const { p, tier } of scored) {
+      if (out.length === count) return out;
+      if (out.includes(p.id) || tier === 2 || (!allowSameTopic && used.has(p.pattern))) continue;
+      out.push(p.id);
+      used.add(p.pattern);
+    }
   }
+  // Fewer than `count` have rested: fill with the ones seen longest ago.
+  for (const { p } of scored) if (out.length < count && !out.includes(p.id)) out.push(p.id);
   return out;
 }
 
-/** Warm-up: your own mistakes first; with an empty queue, a pitfall from your weakest pattern. */
+/** Warm-up: their own mistakes first; otherwise a question they haven't had lately, from a weak topic. */
 export function chooseWarmup(state: LearnerState, now: Date, count: number): WarmupItem[] {
-  const queue = [...state.warmups].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, count);
+  const resting = recentWarmups(state, now);
+  const queue = state.warmups
+    .filter((w) => (w.tries > 0 ? now.getTime() - Date.parse(w.createdAt) >= (RETRY_DAYS - 0.5) * DAY_MS : !resting.has(w.refId)))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(0, count);
   if (queue.length > 0) return queue;
-  const weakest = [...PATTERN_IDS].sort(
-    (a, b) => skill(state, `implement:${a}`).pL - skill(state, `implement:${b}`).pL,
-  );
-  const seenPitfalls = new Set(state.warmups.map((w) => w.refId));
-  for (const p of weakest) {
-    const pool = practiceProblems.filter((q) => q.pattern === p).flatMap((q) => q.pitfalls).filter((pf) => !seenPitfalls.has(pf.id));
-    if (pool.length) {
-      const pf = seededShuffle(pool, `warm-${dateKey(now)}`)[0];
-      return [{ id: `auto-${pf.id}-${dateKey(now)}`, kind: "pitfall", refId: pf.id, reason: state.attempts.length || state.pathLog.length ? "A classic trap in one of your weaker patterns" : "A classic trap to start with", createdAt: now.toISOString(), tries: 0 }];
-    }
+
+  const queued = new Set(state.warmups.map((w) => w.refId));
+  const open = (id: string) => !resting.has(id) && !queued.has(id);
+  const seed = `warm-${dateKey(now)}-${state.createdAt}`;
+  const item = (kind: WarmupItem["kind"], refId: string, reason: string): WarmupItem[] => [{ id: `auto-${refId}-${dateKey(now)}`, kind, refId, reason, createdAt: now.toISOString(), tries: 0 }];
+  const topics = seededShuffle([...PATTERN_IDS], seed).sort((a, b) => weakness(state, b) - weakness(state, a));
+  const newcomer = !state.attempts.length && !state.pathLog.length;
+  for (const t of topics) {
+    const pool = practiceProblems.filter((q) => q.pattern === t).flatMap((q) => q.pitfalls).filter((pf) => open(pf.id));
+    if (pool.length) return item("pitfall", seededShuffle(pool, seed)[0].id, newcomer ? "A classic trap to start with" : "A classic trap in one of your weaker patterns");
   }
-  return [];
+  // Out of traps for now: recall the insight behind a problem they've met.
+  const { seen } = history(state);
+  const met = [...seen.keys()].filter((id) => problemById[id]?.pool === "practice" && open(id)).sort((a, b) => seen.get(a)! - seen.get(b)!);
+  return met.length ? item("crux", met[0], "A problem you met a while ago") : [];
 }
 
 export function buildSessionPlan(state: LearnerState, now: Date, mode: "full" | "busy" = "full"): SessionPlan {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useCloseGlossary } from "@/components/Glossary";
+import { QuestionClock } from "@/components/QuestionClock";
 import { ProblemPlan } from "@/components/ProblemPlan";
 import { ProblemWorkspace, type ApproachPlan, type WorkspaceResult } from "@/components/ProblemWorkspace";
 import { SessionBar, type StageId } from "@/components/SessionBar";
@@ -15,6 +16,8 @@ import { MISTAKE_LABELS, MISTAKES, patternById, problemById, STEP_LABELS, type M
 import { coachDebrief, coachDiagnose } from "@/lib/coach/client";
 import type { DebriefScore } from "@/lib/engine/debrief";
 import { diagnose, type Diagnosis } from "@/lib/engine/diagnosis";
+import { formatClock } from "@/lib/engine/daily";
+import type { ClockRecord } from "@/lib/engine/clock";
 import { currentStreak } from "@/lib/engine/guarantee";
 import { codeKey } from "@/lib/engine/mistakes";
 import { buildSessionPlan, scaffoldLevel, type ScaffoldLevel, type SessionPlan } from "@/lib/engine/planner";
@@ -27,6 +30,7 @@ import {
   markSessionDone,
   newId,
   pickPitfall,
+  recentWarmups,
   resolveWarmup,
   schedulePathBlock,
   type AttemptRecord,
@@ -38,6 +42,11 @@ import { useAccess } from "@/lib/useAccess";
 import { useActiveTime } from "@/lib/useActiveTime";
 
 type Stage = StageId | "summary";
+
+interface QuestionTime extends ClockRecord {
+  problemId: string;
+  kind: "think" | "problem";
+}
 
 export default function SessionPage() {
   return (
@@ -98,7 +107,15 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
   const [diag, setDiag] = useState<Diagnosis & { explanation?: string } | null>(null);
   const [lastWork, setLastWork] = useState<WorkspaceResult | null>(null);
   const [finishing, setFinishing] = useState(false);
-  useActiveTime(stage !== "summary");
+  const [paused, setPaused] = useState(false);
+  useActiveTime(stage !== "summary" && !paused);
+  const readClock = useRef<() => ClockRecord>(() => ({ ms: 0, pausedMs: 0, pauses: 0, restarts: 0 }));
+  const times = useRef<QuestionTime[]>([]);
+  const logTime = (problemId: string, kind: QuestionTime["kind"]): ClockRecord => {
+    const t = readClock.current();
+    times.current.push({ problemId, kind, ...t });
+    return t;
+  };
 
   // Each new problem or stage starts at the top, not wherever the last one was scrolled to.
   const closeGlossary = useCloseGlossary();
@@ -122,9 +139,11 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
   }
 
   async function onProblemFinish(r: WorkspaceResult) {
+    const p = problemById[plan.problem!.problemId];
+    const time = logTime(p.id, "problem"); // before the coach is asked, so waiting isn't counted
+    const finishedAt = Date.now();
     setFinishing(true);
     setLastWork(r);
-    const p = problemById[plan.problem!.problemId];
     const coach =
       !r.solved && r.codeChanged
         ? await Promise.race([
@@ -150,7 +169,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
       family: p.family,
       pattern: p.pattern,
       context: "session",
-      startedAt: new Date(now.getTime() - r.ms).toISOString(),
+      startedAt: new Date(finishedAt - time.ms - time.pausedMs).toISOString(),
       endedAt: now.toISOString(),
       toolVerdict: r.toolVerdict,
       plan: r.plan,
@@ -164,7 +183,10 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
       mistakeSource: d.source,
       reasons: d.reasons,
       timerOn,
-      ms: r.ms,
+      ms: time.ms,
+      pausedMs: time.pausedMs,
+      pauses: time.pauses,
+      clockRestarts: time.restarts,
     };
     updateLearner((s) => applyAttempt(s, att, now));
     setAttempt(att);
@@ -192,7 +214,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
               key={plan.warmup[wi].id}
               item={plan.warmup[wi]}
               onDone={(correct, pick) => {
-                updateLearner((s) => resolveWarmup(s, plan.warmup[wi].id, correct, new Date(), pick));
+                updateLearner((s) => resolveWarmup(s, plan.warmup[wi], correct, new Date(), pick));
                 if (wi + 1 < plan.warmup.length) setWi(wi + 1);
                 else nextAfter("warmup");
               }}
@@ -201,35 +223,38 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
         )}
 
         {stage === "think" && plan.quick[qi] && (
-          <section className="mx-auto max-w-3xl" aria-label="Think it through">
-            <ThinkingPath
-              key={plan.quick[qi]}
-              id={plan.quick[qi]}
-              statement={problemById[plan.quick[qi]].statement}
-              steps={problemById[plan.quick[qi]].path!.steps}
-              doneLabel={qi + 1 < plan.quick.length ? "Next problem" : "Done"}
-              header={
-                <div>
-                  <h1 className="text-2xl font-extrabold tracking-tight">
-                    Think it through <span className="font-normal text-ink-2">{qi + 1} of {plan.quick.length}</span>
-                  </h1>
-                  <p className="text-ink-2">No code. Reason it out the way you would out loud in an interview: brute force, budget, bottleneck, then the tool. Tap any underlined term for a definition.</p>
-                </div>
-              }
-              onStep={(a) => {
-                const ans = stepAnswerFrom(problemById[plan.quick[qi]], a, "session", timerOn);
-                stepAnswers.current.push(ans);
-                updateLearner((s) => applyStepAnswer(s, ans));
-              }}
-              onDone={() => {
-                if (qi + 1 < plan.quick.length) setQi(qi + 1);
-                else {
-                  updateLearner((s) => schedulePathBlock(s, stepAnswers.current.filter((x) => plan.quick.includes(x.problemId)), new Date()));
-                  nextAfter("think");
+          <QuestionClock key={plan.quick[qi]} kind="think" onPause={setPaused} onRecord={(read) => (readClock.current = read)}>
+            <section className="mx-auto max-w-3xl" aria-label="Think it through">
+              <ThinkingPath
+                key={plan.quick[qi]}
+                id={plan.quick[qi]}
+                statement={problemById[plan.quick[qi]].statement}
+                steps={problemById[plan.quick[qi]].path!.steps}
+                doneLabel={qi + 1 < plan.quick.length ? "Next problem" : "Done"}
+                header={
+                  <div>
+                    <h1 className="text-2xl font-extrabold tracking-tight">
+                      Think it through <span className="font-normal text-ink-2">{qi + 1} of {plan.quick.length}</span>
+                    </h1>
+                    <p className="text-ink-2">No code. Reason it out the way you would out loud in an interview: brute force, budget, bottleneck, then the tool. Tap any underlined term for a definition.</p>
+                  </div>
                 }
-              }}
-            />
-          </section>
+                onStep={(a) => {
+                  const ans = stepAnswerFrom(problemById[plan.quick[qi]], a, "session", timerOn);
+                  stepAnswers.current.push(ans);
+                  updateLearner((s) => applyStepAnswer(s, ans));
+                }}
+                onDone={() => {
+                  logTime(plan.quick[qi], "think");
+                  if (qi + 1 < plan.quick.length) setQi(qi + 1);
+                  else {
+                    updateLearner((s) => schedulePathBlock(s, stepAnswers.current.filter((x) => plan.quick.includes(x.problemId)), new Date()));
+                    nextAfter("think");
+                  }
+                }}
+              />
+            </section>
+          </QuestionClock>
         )}
 
         {stage === "think" && plan.quick.length === 0 && (
@@ -242,26 +267,28 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
         )}
 
         {stage === "problem" && plan.problem && (
-          <section aria-label="One real problem">
-            {!approach && <p className="mx-auto mb-4 max-w-3xl text-ink-2">{plan.problem.why}</p>}
-            {finishing ? (
-              <p className="text-ink-2">Looking at where your thinking went...</p>
-            ) : !approach ? (
-              <ProblemPlan
-                problem={problemById[plan.problem.problemId]}
-                level={level}
-                onReady={(ap, answers) => {
-                  const p = problemById[plan.problem!.problemId];
-                  const logged = answers.map((a) => stepAnswerFrom(p, a, "session", timerOn));
-                  stepAnswers.current.push(...logged);
-                  updateLearner((s) => logged.reduce(applyStepAnswer, s));
-                  setApproach(ap);
-                }}
-              />
-            ) : (
-              <ProblemWorkspace problem={problemById[plan.problem.problemId]} mode="practice" timerOn={timerOn} approach={approach} onFinish={onProblemFinish} />
-            )}
-          </section>
+          <QuestionClock key={plan.problem.problemId} kind="problem" onPause={setPaused} onRecord={(read) => (readClock.current = read)}>
+            <section aria-label="One real problem">
+              {!approach && <p className="mx-auto mb-4 max-w-3xl text-ink-2">{plan.problem.why}</p>}
+              {finishing ? (
+                <p className="text-ink-2">Looking at where your thinking went...</p>
+              ) : !approach ? (
+                <ProblemPlan
+                  problem={problemById[plan.problem.problemId]}
+                  level={level}
+                  onReady={(ap, answers) => {
+                    const p = problemById[plan.problem!.problemId];
+                    const logged = answers.map((a) => stepAnswerFrom(p, a, "session", timerOn));
+                    stepAnswers.current.push(...logged);
+                    updateLearner((s) => logged.reduce(applyStepAnswer, s));
+                    setApproach(ap);
+                  }}
+                />
+              ) : (
+                <ProblemWorkspace problem={problemById[plan.problem.problemId]} mode="practice" approach={approach} onFinish={onProblemFinish} />
+              )}
+            </section>
+          </QuestionClock>
         )}
 
         {stage === "problem" && !plan.problem && (
@@ -277,7 +304,7 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
           <Debrief attempt={attempt} diagnosis={diag} work={lastWork} onDone={finishSession} />
         )}
 
-        {stage === "summary" && <Summary plan={plan} answers={stepAnswers.current} attempt={attempt} />}
+        {stage === "summary" && <Summary plan={plan} answers={stepAnswers.current} attempt={attempt} times={times.current} />}
       </main>
     </>
   );
@@ -315,7 +342,9 @@ function Debrief({
     updateLearner((s) => {
       const attempts = s.attempts.map((a) => (a.id === attempt.id ? { ...a, mistake: m, mistakeSource: "self" as const } : a));
       let warmups = s.warmups.filter((w) => w.id !== `w-${attempt.id}`);
-      const pf = m ? pickPitfall(attempt.problemId, m) : null;
+      const taken = recentWarmups(s, new Date());
+      warmups.forEach((w) => taken.add(w.refId));
+      const pf = m ? pickPitfall(attempt.problemId, m, taken) : null;
       if (pf) warmups = [...warmups, { id: `w-${attempt.id}`, kind: "pitfall", refId: pf.id, reason: `From ${p.title}: ${m!.replace("_", " ")}`, createdAt: new Date().toISOString(), tries: 0 }];
       return { ...s, attempts, warmups };
     });
@@ -417,7 +446,7 @@ function Debrief({
   );
 }
 
-function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepAnswer[]; attempt: AttemptRecord | null }) {
+function Summary({ plan, answers, attempt, times }: { plan: SessionPlan; answers: StepAnswer[]; attempt: AttemptRecord | null; times: QuestionTime[] }) {
   const learner = useLearner();
   const today = dateKey();
   const minutes = Math.floor((learner.days[today]?.activeMs ?? 0) / 60000);
@@ -448,6 +477,24 @@ function Summary({ plan, answers, attempt }: { plan: SessionPlan; answers: StepA
           </dd>
         </div>
       </dl>
+      {times.length > 0 && (
+        <div>
+          <h2 className="font-bold">Time on each question</h2>
+          <ul className="mt-1 text-[1.05rem]">
+            {times.map((t) => (
+              <li key={`${t.kind}-${t.problemId}`} className="flex justify-between gap-4 border-b border-grid py-1.5">
+                <span>
+                  {problemById[t.problemId].title} <span className="text-ink-2">{t.kind === "think" ? "(reasoning)" : "(planning and coding)"}</span>
+                </span>
+                <span className="text-right">
+                  <span className="font-mono">{formatClock(t.ms)}</span>
+                  {t.pausedMs >= 1000 && <span className="block text-sm text-ink-2">paused {formatClock(t.pausedMs)}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="list-disc space-y-1 pl-5 text-[1.05rem]">
         {weakStep && weakStep.n > 0 && <li>The step that cost you most today: {STEP_LABELS[weakStep.k].label.toLowerCase()}. {STEP_LABELS[weakStep.k].habit}.</li>}
         {missedTools.length > 0 && <li>Tomorrow brings back {missedTools.map((p) => patternById[p].name.toLowerCase()).join(", ")} in a new problem.</li>}
