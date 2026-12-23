@@ -486,7 +486,7 @@ function Summary({ plan, answers, attempt, times }: { plan: SessionPlan; answers
                 <span>
                   {problemById[t.problemId].title} <span className="text-ink-2">{t.kind === "think" ? "(reasoning)" : "(planning and coding)"}</span>
                 </span>
-                <span className="text-right">
+                <span className="flex shrink-0 flex-col items-end">
                   <span className="font-mono">{formatClock(t.ms)}</span>
                   {t.pausedMs >= 1000 && <span className="block text-sm text-ink-2">paused {formatClock(t.pausedMs)}</span>}
                 </span>
