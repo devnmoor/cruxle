@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { segmentTerms } from "@/lib/glossary";
-import { SUPPORT_EMAIL } from "@/lib/plan";
+import { paymentsOn, SUPPORT_EMAIL } from "@/lib/plan";
 import { AccountButton } from "./Account";
 import { TermButton } from "./Glossary";
 
@@ -23,7 +23,7 @@ export function SiteFooter() {
           <p>© {new Date().getFullYear()} Nora Moor. All rights reserved.</p>
           <nav className="flex flex-wrap gap-x-5 gap-y-1" aria-label="Footer">
             <Link href="/pricing" className="hover:text-ink">Pricing</Link>
-            <Link href="/terms" className="hover:text-ink">Terms and refunds</Link>
+            <Link href="/terms" className="hover:text-ink">{paymentsOn ? "Terms and refunds" : "Terms"}</Link>
             <Link href="/privacy" className="hover:text-ink">Privacy</Link>
             {SUPPORT_EMAIL && <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-ink">Contact</a>}
           </nav>
