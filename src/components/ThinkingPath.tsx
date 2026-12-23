@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { STEP_LABELS, type PathOption, type PathStep, type StepKind, type Verdict } from "@/lib/bank";
 import { termsIn } from "@/lib/glossary";
 import { GlossaryText, TermChips } from "./Glossary";
-import { useQuestionNow } from "./QuestionClock";
+import { useAnswered, useQuestionNow } from "./QuestionClock";
 import { RichText } from "./ui";
 
 /** A step as the browser may see it: in server tests only the option texts arrive. */
@@ -83,6 +83,7 @@ export function ThinkingPath({
   );
   const solvedAt = picks.findIndex((p) => step.options[p]?.ok);
   const solved = solvedAt >= 0;
+  useAnswered(solved, si);
   const last = picks.length ? picks[picks.length - 1] : null;
 
   useEffect(() => {

@@ -1,11 +1,14 @@
 /**
- * The per-question clock. What the learner sees (stopwatch or timer, restarts) is
- * separate from what gets recorded: `spent` only ever grows while the question is on
- * screen, so restarting or switching to a timer can't make a question look faster.
+ * The per-question clock measures time to answer. It starts when a question appears,
+ * stops by itself once it's answered (reading the explanation isn't counted), and goes
+ * on with the next step. What the learner sees (stopwatch or timer, a restarted timer)
+ * is separate from what gets recorded: `spent` only ever grows while an unanswered
+ * question is on screen, so nothing they press can make a question look faster.
  */
 export interface ClockState {
   spentMs: number; // time with the question visible, up to `since`
-  since: number | null; // running since; null while paused
+  since: number | null; // running since; null while paused or answered
+  answered: boolean; // stopped by itself, with the question still on screen
   shownFrom: number; // `spent` at the last restart; only the display starts over
   pausedMs: number;
   pausedAt: number | null;
@@ -23,13 +26,14 @@ export interface ClockRecord {
 export type ClockMode = "stopwatch" | "timer" | "hidden";
 export interface ClockPrefs {
   mode: ClockMode;
+  warmMin: number;
   thinkMin: number;
   problemMin: number;
 }
-export const CLOCK_DEFAULTS: ClockPrefs = { mode: "stopwatch", thinkMin: 3, problemMin: 10 };
-export const CLOCK_CHOICES = { think: [2, 3, 5, 8], problem: [10, 15, 20, 30, 45] };
+export const CLOCK_DEFAULTS: ClockPrefs = { mode: "stopwatch", warmMin: 1, thinkMin: 3, problemMin: 10 };
+export const CLOCK_CHOICES = { warmup: [1, 2, 3], think: [2, 3, 5, 8], problem: [10, 15, 20, 30, 45] };
 
-export const startClock = (now: number): ClockState => ({ spentMs: 0, since: now, shownFrom: 0, pausedMs: 0, pausedAt: null, pauses: 0, restarts: 0 });
+export const startClock = (now: number): ClockState => ({ spentMs: 0, since: now, answered: false, shownFrom: 0, pausedMs: 0, pausedAt: null, pauses: 0, restarts: 0 });
 
 export const spent = (c: ClockState, now: number): number => c.spentMs + (c.since === null ? 0 : Math.max(0, now - c.since));
 export const shown = (c: ClockState, now: number): number => spent(c, now) - c.shownFrom;
@@ -39,6 +43,14 @@ export function pauseClock(c: ClockState, now: number): ClockState {
 }
 export function resumeClock(c: ClockState, now: number): ClockState {
   return c.pausedAt === null ? c : { ...c, since: now, pausedAt: null, pausedMs: c.pausedMs + Math.max(0, now - c.pausedAt) };
+}
+/** Answered: stop counting, but keep the question in view. */
+export function stopClock(c: ClockState, now: number): ClockState {
+  return c.since === null ? c : { ...c, spentMs: spent(c, now), since: null, answered: true };
+}
+/** The next step. Leaves a clock the learner paused alone. */
+export function continueClock(c: ClockState, now: number): ClockState {
+  return c.answered ? { ...c, since: now, answered: false } : c;
 }
 export function restartClock(c: ClockState, now: number): ClockState {
   return { ...c, shownFrom: spent(c, now), restarts: c.restarts + 1 };

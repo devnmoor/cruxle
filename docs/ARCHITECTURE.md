@@ -100,7 +100,7 @@ Off unless `NEXT_PUBLIC_PAYMENTS=on`; until then nothing is limited or for sale.
 
 - **Choosing problems** (`planner.ts`): an uncoded problem always beats a coded one. Due reviews are met by an unseen sibling. Thinking problems and warm-up questions rest 14 days; a missed warm-up gets its second try after 3.
 - **The check** (`tests/variety.test.ts`): 120 simulated learners go through a full Sprint on every change, and the tests fail if any of them gets a repeat too soon. If it fails after lengthening the Sprint, add problems rather than loosening it.
-- **The clock** (`clock.ts`, `QuestionClock.tsx`): a stopwatch or timer per practice question. Pausing hides the question. Restarting changes the display only; the recorded time, pauses and restarts go with the attempt. Tests keep their own fixed clock.
+- **The clock** (`clock.ts`, `QuestionClock.tsx`): a stopwatch or timer per practice question, measuring time to answer. It stops by itself on a right answer and goes on with the next step, so reading isn't counted. Pausing hides the question. Restarting a timer changes the display only; the recorded time, pauses and restarts go with the attempt. Tests keep their own fixed clock.
 
 ## Mistake log, explanations, videos and notebook
 

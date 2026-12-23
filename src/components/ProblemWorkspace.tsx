@@ -22,6 +22,7 @@ export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "st
 /** Asks the server which "ran" results passed. */
 export type RemoteCheck = (problemId: string, results: TestResult[]) => Promise<Record<number, boolean> | { error: string }>;
 import { CodeEditor } from "./CodeEditor";
+import { useAnswered } from "./QuestionClock";
 import { clock, CodeText, Pre, RichText } from "./ui";
 
 export interface WorkspaceResult {
@@ -96,6 +97,7 @@ export function ProblemWorkspace({
     if (!locked) void coachAvailable().then(setCoachOn);
   }, [locked]);
   const [phase, setPhase] = useState<"code" | "solved">("code");
+  useAnswered(phase === "solved");
   const plan = approach?.plan ?? "";
   const [code, setCode] = useState(problem.starter);
   const [running, setRunning] = useState<null | { done: number; total: number; kind: "run" | "submit" }>(null);

@@ -45,7 +45,7 @@ type Stage = StageId | "summary";
 
 interface QuestionTime extends ClockRecord {
   problemId: string;
-  kind: "think" | "problem";
+  kind: "warmup" | "think" | "problem";
 }
 
 export default function SessionPage() {
@@ -210,15 +210,17 @@ function SessionFlow({ plan }: { plan: SessionPlan }) {
             {/* With nothing missed yet, the warm-up is a general one, so don't claim otherwise. */}
             <h1 className="mb-1 text-2xl font-extrabold tracking-tight">{plan.warmup[0].id.startsWith("auto-") ? "Warm up" : "Fix yesterday"}</h1>
             <p className="mb-5 text-ink-2">{plan.warmup[0].id.startsWith("auto-") ? "One quick question. After today, warm-ups come from your own mistakes." : "Built from your own recent mistakes."}</p>
-            <WarmupCard
-              key={plan.warmup[wi].id}
-              item={plan.warmup[wi]}
+            <QuestionClock key={plan.warmup[wi].id} kind="warmup" onPause={setPaused} onRecord={(read) => (readClock.current = read)}>
+              <WarmupCard
+                item={plan.warmup[wi]}
               onDone={(correct, pick) => {
+                logTime(plan.warmup[wi].id, "warmup");
                 updateLearner((s) => resolveWarmup(s, plan.warmup[wi], correct, new Date(), pick));
                 if (wi + 1 < plan.warmup.length) setWi(wi + 1);
                 else nextAfter("warmup");
               }}
-            />
+              />
+            </QuestionClock>
           </section>
         )}
 
@@ -479,12 +481,13 @@ function Summary({ plan, answers, attempt, times }: { plan: SessionPlan; answers
       </dl>
       {times.length > 0 && (
         <div>
-          <h2 className="font-bold">Time on each question</h2>
+          <h2 className="font-bold">Time to answer</h2>
+          <p className="text-sm text-ink-2">Reading explanations isn't counted.</p>
           <ul className="mt-1 text-[1.05rem]">
             {times.map((t) => (
               <li key={`${t.kind}-${t.problemId}`} className="flex justify-between gap-4 border-b border-grid py-1.5">
                 <span>
-                  {problemById[t.problemId].title} <span className="text-ink-2">{t.kind === "think" ? "(reasoning)" : "(planning and coding)"}</span>
+                  {t.kind === "warmup" ? "Warm-up" : problemById[t.problemId].title} {t.kind !== "warmup" && <span className="text-ink-2">{t.kind === "think" ? "(reasoning)" : "(planning and coding)"}</span>}
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
                   <span className="font-mono">{formatClock(t.ms)}</span>
