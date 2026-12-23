@@ -33,6 +33,9 @@ const SAMPLE: Finding[] = [
   },
 ];
 
+/** The page is built once per deploy, so this follows whether the server had a key at build time. */
+const coachOn = Boolean(process.env.ANTHROPIC_API_KEY);
+
 export default function Home() {
   const a = problemById["tp-pair-a"];
   const b = problemById["tp-pair-b"];
@@ -143,10 +146,11 @@ export default function Home() {
                 </p>
               </div>
               <div>
-                <h3 className="text-lg font-bold">Every term one tap away, and a coach that asks</h3>
+                <h3 className="text-lg font-bold">{coachOn ? "Every term one tap away, and a coach that asks" : "Every term one tap away, and hints that build"}</h3>
                 <p className="mt-1 text-ink-2">
-                  Forgot what a heap is or what O(n log n) means? Tap it for a plain definition, when to use it, and what it costs. When you're stuck coding, the AI coach reads your
-                  code and replies with a question. It never writes the solution.
+                  Forgot what a heap is or what O(n log n) means? Tap it for a plain definition, when to use it, and what it costs. {coachOn
+                    ? "When you're stuck coding, the AI coach reads your code and replies with a question. It never writes the solution."
+                    : "When you're stuck coding, open one hint at a time, from a small question up to pseudocode."}
                 </p>
               </div>
             </div>
@@ -190,7 +194,7 @@ export default function Home() {
               <p className="mt-3 text-lg text-ink-2">
                 {paymentsOn
                   ? `${FREE_SESSIONS_PER_WEEK} sessions a week are free. The Sprint is ${SPRINT.days / 7} weeks of unlimited practice, a coach that reads your code, and the full report. You pay once.`
-                  : "Every session, the coach and the full report are open to everyone for now."}
+                  : "Every session and the full Mistake Report are open to everyone for now."}
               </p>
               <Link href="/pricing" className="btn btn-primary mt-5">
                 {paymentsOn ? "See what's included" : "See the plan"}

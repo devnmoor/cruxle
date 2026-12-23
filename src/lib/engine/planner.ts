@@ -176,7 +176,7 @@ export function chooseWarmup(state: LearnerState, now: Date, count: number): War
     const pool = practiceProblems.filter((q) => q.pattern === p).flatMap((q) => q.pitfalls).filter((pf) => !seenPitfalls.has(pf.id));
     if (pool.length) {
       const pf = seededShuffle(pool, `warm-${dateKey(now)}`)[0];
-      return [{ id: `auto-${pf.id}-${dateKey(now)}`, kind: "pitfall", refId: pf.id, reason: "A classic trap in one of your weaker patterns", createdAt: now.toISOString(), tries: 0 }];
+      return [{ id: `auto-${pf.id}-${dateKey(now)}`, kind: "pitfall", refId: pf.id, reason: state.attempts.length || state.pathLog.length ? "A classic trap in one of your weaker patterns" : "A classic trap to start with", createdAt: now.toISOString(), tries: 0 }];
     }
   }
   return [];

@@ -3,6 +3,7 @@
  * One question, explained: a step-by-step view and a video, with the actions
  * around them (save to the notebook, try it again, mark it as understood).
  */
+import { CodeText } from "@/components/ui";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ThinkingPath } from "@/components/ThinkingPath";
@@ -176,7 +177,7 @@ export function Retry({ qkey, onDone }: { qkey: string; onDone: () => void }) {
   return (
     <section className="space-y-3 rounded-lg border-[1.5px] border-cobalt bg-white px-5 py-5" aria-label="Try it again">
       <p className="font-bold">Try it again. Your first pick counts.</p>
-      <h3 className="max-w-[60ch] text-lg font-bold leading-snug">{q.prompt}</h3>
+      <h3 className="max-w-[60ch] text-lg font-bold leading-snug"><CodeText text={q.prompt} /></h3>
       <div className="grid gap-2">
         {q.options.map((o, i) => {
           const answered = pick !== null;

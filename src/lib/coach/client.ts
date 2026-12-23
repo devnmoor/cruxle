@@ -13,6 +13,18 @@ async function post<T>(path: string, body: unknown): Promise<T | null> {
   }
 }
 
+let aiOn: Promise<boolean> | null = null;
+/** Asked once per page load. */
+export function coachAvailable(): Promise<boolean> {
+  aiOn ??= fetch("/api/coach/hint")
+    .then(async (r) => r.ok && ((await r.json()) as { ai: boolean }).ai)
+    .catch(() => {
+      aiOn = null;
+      return false;
+    });
+  return aiOn;
+}
+
 export async function coachHint(args: {
   problemId: string;
   code: string;

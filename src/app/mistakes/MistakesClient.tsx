@@ -1,4 +1,5 @@
 "use client";
+import { CodeText } from "@/components/ui";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SignUpNudge } from "@/components/Account";
@@ -226,7 +227,7 @@ function EntryCard({ e, saved }: { e: MistakeEntry; saved: boolean }) {
           {e.status === "open" ? "Open" : e.status === "fixed" ? "Fixed" : "Understood"}
         </span>
       </div>
-      <p className="mt-2 font-semibold leading-snug">{e.prompt}</p>
+      <p className="mt-2 font-semibold leading-snug"><CodeText text={e.prompt} /></p>
       {yours && (
         <p className="mt-1 text-[0.95rem]">
           <span className="text-wrong">✗</span> <span className="text-ink-2">You answered:</span> {yours}

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { authMessage, callbackUrl, Divider, inputCls, NotConfigured, OAuthButtons, passwordProblem, PasswordField, safeNext } from "@/components/AuthBits";
+import { authMessage, callbackUrl, inputCls, NotConfigured, OAuthButtons, passwordProblem, PasswordField, safeNext } from "@/components/AuthBits";
 import { updateLearner } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
@@ -95,8 +95,7 @@ export function SignupClient() {
         </p>
       )}
 
-      <OAuthButtons next={next} onError={setError} verb="Sign up" />
-      <Divider text="or with your email" />
+      <OAuthButtons next={next} onError={setError} verb="Sign up" divider="or with your email" />
 
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="space-y-1">

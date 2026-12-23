@@ -1,21 +1,31 @@
 "use client";
 /** Pieces shared by the sign-up, log-in and password pages. */
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authMessage } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
+import { enabledProviders, type Provider } from "@/lib/supabase/providers";
 import { DEV } from "./Account";
 
 export { authMessage, passwordProblem, safeNext } from "@/lib/auth";
-
-export type Provider = "google" | "github";
 
 export function callbackUrl(next: string): string {
   return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 }
 
-export function OAuthButtons({ next, onError, verb = "Continue" }: { next: string; onError: (m: string) => void; verb?: string }) {
+const PROVIDER_NAME: Record<Provider, string> = { google: "Google", github: "GitHub" };
+
+/** Only the providers that are switched on in Supabase, with the divider; nothing if there are none. */
+export function OAuthButtons({ next, onError, verb = "Continue", divider }: { next: string; onError: (m: string) => void; verb?: string; divider?: string }) {
   const [busy, setBusy] = useState<Provider | null>(null);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  useEffect(() => {
+    let live = true;
+    void enabledProviders().then((p) => live && setProviders(p));
+    return () => {
+      live = false;
+    };
+  }, []);
   async function go(provider: Provider) {
     setBusy(provider);
     const { error } = await getSupabase()!.auth.signInWithOAuth({ provider, options: { redirectTo: callbackUrl(next) } });
@@ -24,15 +34,18 @@ export function OAuthButtons({ next, onError, verb = "Continue" }: { next: strin
       setBusy(null);
     }
   }
+  if (providers.length === 0) return null;
   return (
-    <div className="grid gap-2">
-      <button type="button" className="btn btn-quiet justify-center" onClick={() => go("google")} disabled={busy !== null}>
-        {busy === "google" ? "Opening Google..." : `${verb} with Google`}
-      </button>
-      <button type="button" className="btn btn-quiet justify-center" onClick={() => go("github")} disabled={busy !== null}>
-        {busy === "github" ? "Opening GitHub..." : `${verb} with GitHub`}
-      </button>
-    </div>
+    <>
+      <div className="grid gap-2">
+        {providers.map((p) => (
+          <button key={p} type="button" className="btn btn-quiet justify-center" onClick={() => go(p)} disabled={busy !== null}>
+            {busy === p ? `Opening ${PROVIDER_NAME[p]}...` : `${verb} with ${PROVIDER_NAME[p]}`}
+          </button>
+        ))}
+      </div>
+      <Divider text={divider} />
+    </>
   );
 }
 

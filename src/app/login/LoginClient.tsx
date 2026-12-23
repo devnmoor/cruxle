@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { authMessage, callbackUrl, Divider, inputCls, NotConfigured, OAuthButtons, PasswordField, safeNext } from "@/components/AuthBits";
+import { authMessage, callbackUrl, inputCls, NotConfigured, OAuthButtons, PasswordField, safeNext } from "@/components/AuthBits";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { signOut, useAccount } from "@/lib/sync";
@@ -122,12 +122,7 @@ export function LoginClient() {
         </p>
       )}
 
-      {mode !== "reset" && (
-        <>
-          <OAuthButtons next={next} onError={setError} />
-          <Divider />
-        </>
-      )}
+      {mode !== "reset" && <OAuthButtons next={next} onError={setError} />}
 
       {mode === "password" && (
         <form onSubmit={withPassword} className="space-y-4">
