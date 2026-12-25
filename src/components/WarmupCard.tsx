@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { bank, MISTAKE_LABELS, problemById, type Pitfall } from "@/lib/bank";
 import { cruxQuestion } from "@/lib/engine/planner";
 import type { WarmupItem } from "@/lib/engine/state";
+import { useAnswered } from "./QuestionClock";
 import { CodeText } from "./ui";
 
 const pitfallById: Record<string, Pitfall & { problemId: string }> = Object.fromEntries(
@@ -21,6 +22,7 @@ export function WarmupCard({ item, onDone }: { item: WarmupItem; onDone: (correc
     return { prompt: `Which insight unlocks "${p.title}"?`, options: cq.options, answer: cq.answer, why: p.crux, context: p.title, tag: "Name the insight" };
   }, [item]);
   const [pick, setPick] = useState<number | null>(null);
+  useAnswered(pick !== null);
   if (!q) {
     return (
       <button className="btn btn-primary" onClick={() => onDone(true)}>

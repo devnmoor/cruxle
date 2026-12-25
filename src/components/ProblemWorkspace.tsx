@@ -22,6 +22,7 @@ export type WorkspaceProblem = Pick<Problem, "id" | "title" | "difficulty" | "st
 /** Asks the server which "ran" results passed. */
 export type RemoteCheck = (problemId: string, results: TestResult[]) => Promise<Record<number, boolean> | { error: string }>;
 import { CodeEditor } from "./CodeEditor";
+import { useAnswered } from "./QuestionClock";
 import { clock, CodeText, Pre, RichText } from "./ui";
 
 export interface WorkspaceResult {
@@ -74,7 +75,6 @@ export function summarize(report: RunReport | null): string {
 export function ProblemWorkspace({
   problem,
   mode,
-  timerOn = true,
   onFinish,
   remainingMs,
   forceFinish = false,
@@ -84,7 +84,6 @@ export function ProblemWorkspace({
   problem: WorkspaceProblem;
   mode: "practice" | "locked";
   approach?: ApproachPlan;
-  timerOn?: boolean;
   onFinish: (r: WorkspaceResult) => void;
   remainingMs?: number;
   /** Set when the test clock runs out: finishes with whatever the last run showed. */
@@ -98,6 +97,7 @@ export function ProblemWorkspace({
     if (!locked) void coachAvailable().then(setCoachOn);
   }, [locked]);
   const [phase, setPhase] = useState<"code" | "solved">("code");
+  useAnswered(phase === "solved");
   const plan = approach?.plan ?? "";
   const [code, setCode] = useState(problem.starter);
   const [running, setRunning] = useState<null | { done: number; total: number; kind: "run" | "submit" }>(null);
@@ -114,7 +114,6 @@ export function ProblemWorkspace({
   const [checkError, setCheckError] = useState<string | null>(null);
   const [digests, setDigests] = useState<{ id: number; digest?: string }[]>([]);
   const started = useRef(Date.now());
-  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     const runner = getRunner();
@@ -123,11 +122,6 @@ export function ProblemWorkspace({
     return () => {
       off();
     };
-  }, []);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
   }, []);
 
   useEffect(() => {
@@ -153,7 +147,6 @@ export function ProblemWorkspace({
   }, [forceFinish]);
 
   const visibleTests = useMemo(() => problem.tests.filter((t) => t.visible), [problem]);
-  const elapsed = now - started.current;
 
   async function execute(kind: "run" | "submit") {
     const tests = kind === "run" && !locked ? visibleTests : problem.tests;
@@ -234,11 +227,6 @@ export function ProblemWorkspace({
       <section aria-label="Problem" className="space-y-4 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-2">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-xl font-extrabold tracking-tight">{problem.title}</h2>
-          {timerOn && !locked && (
-            <span className={`font-mono text-sm ${elapsed > 600000 ? "text-amber" : "text-ink-2"}`} aria-label="Time on this problem">
-              {clock(elapsed)} / 10:00
-            </span>
-          )}
           {locked && remainingMs !== undefined && (
             <span className={`font-mono text-sm ${remainingMs < 120000 ? "text-wrong" : "text-ink-2"}`}>{clock(remainingMs)} left</span>
           )}

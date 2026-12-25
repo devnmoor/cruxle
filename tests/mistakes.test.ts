@@ -119,7 +119,7 @@ describe("mistake log", () => {
     s = applyAttempt(s, attempt("tp-walls-a", at(2), false, "assessment"), at(2));
     s = step(s, "hm-pairs-a", "tool", 2, at(3), "assessment");
     s = { ...s, warmups: [{ id: "w1", kind: "pitfall", refId: problemById["tp-pair-a"].pitfalls[0].id, reason: "", createdAt: at(4).toISOString(), tries: 0 }] };
-    s = resolveWarmup(s, "w1", false, at(5), 1);
+    s = resolveWarmup(s, s.warmups[0], false, at(5), 1);
     const keys = mistakeLog(s).map((e) => e.key);
     expect(keys).toContain(codeKey("sw-short-a"));
     expect(keys).toContain(pitfallKey(problemById["tp-pair-a"].pitfalls[0].id));
